@@ -1,0 +1,46 @@
+{
+  "v": 1,
+  "manifest": {
+    "v": "mandate/manifest/1",
+    "agentName": "vector-agent",
+    "owner": "0xbe5ddb1579b72e84524fc29e78609e3caf42e85aa118ebfe0b0ad404b5bdd25f",
+    "authMode": "key",
+    "alias": null,
+    "ringContext": null,
+    "model": {
+      "provider": "local",
+      "id": "llama-3.3-70b-instruct-q4_K_M",
+      "mode": "open-pinned",
+      "weightsHash": "0xdca57bdc0647c2dbc0906bbe75ffc1f27536f7504ed3ee90639198f06e766c3a",
+      "runtime": "llama.cpp b4600, backend metal",
+      "params": {
+        "temperature": "0",
+        "seed": "42",
+        "topP": "1"
+      }
+    },
+    "systemPrompt": "You are the golden-vector agent. You exist to be hashed.",
+    "policy": {
+      "description": "vector fixture",
+      "intents": [
+        "transfer"
+      ],
+      "hardLimits": "0.5 DOT auto / 20 approval / 25 per day",
+      "approvalPolicy": "three bands per spec",
+      "inferenceBudget": {
+        "unit": "tokens",
+        "perEpoch": "100000",
+        "enforcement": "daemon-local (NOT on-chain — see §8.2)"
+      }
+    },
+    "tools": [
+      {
+        "name": "product-sdk",
+        "version": "pinned"
+      }
+    ],
+    "created": "1751500800000",
+    "sig": "0x446cbd4d6aaac30ca13ca456c5d6c3f33c95885d3a592aca71984f7c37a3950bb9f04b5abd23f69b61d0f5e23145c411e1b8225546415b6e1f9850767ef08b8f"
+  },
+  "manifestHash": "0x13640eff5d6bda701c8e051b2827841a9ba8518f978f2783e416243ccb4a85a7"
+}

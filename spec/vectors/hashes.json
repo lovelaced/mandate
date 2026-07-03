@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "cases": [
+    {
+      "input": "",
+      "blake2b256": "0x0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8"
+    },
+    {
+      "input": "abc",
+      "blake2b256": "0xbddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319"
+    },
+    {
+      "input": "mandate/receipt/1",
+      "blake2b256": "0x911fa3dfb9e549e700b0186b813504741d76caf653bc2f1bff6beee6f872518b"
+    }
+  ]
+}

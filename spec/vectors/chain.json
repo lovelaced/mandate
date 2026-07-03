@@ -1,0 +1,239 @@
+{
+  "v": 1,
+  "note": "5-receipt hash chain signed by dev-only //Alice (sr25519). prev/hash relations are normative; sig bytes are fixture data.",
+  "agent": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+  "receipts": [
+    {
+      "v": "mandate/receipt/1",
+      "agent": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+      "mandate": {
+        "hub": "0x1111111111111111111111111111111111111111",
+        "id": "1"
+      },
+      "seq": "1",
+      "prev": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "ts": "1751500801000",
+      "action": {
+        "kind": "transfer",
+        "chain": "paseo-asset-hub",
+        "target": "0x2222222222222222222222222222222222222222",
+        "valuePlanck": "10000000000",
+        "callHash": "0x398781ffada4eb9f6bcbf5e2d02f81caf7c79d0202e40cb320b71dbfe80533c6",
+        "txHash": null
+      },
+      "model": {
+        "provider": "local",
+        "id": "llama-3.3-70b-instruct-q4_K_M",
+        "weightsHash": "0xdca57bdc0647c2dbc0906bbe75ffc1f27536f7504ed3ee90639198f06e766c3a",
+        "mode": "open-pinned"
+      },
+      "io": {
+        "inputCommit": "0x017dcaa12bbaf8f0cc08db053fe6f4fea222887db765c1005d7fd16e238ee618",
+        "outputCommit": "0x045d077921ed0604e2cf2b442a41e5e369fe838150e239cdd1640dc44068fc2d",
+        "outputPublic": "vector action 1"
+      },
+      "approval": {
+        "band": "auto",
+        "intentHash": null,
+        "ownerSig": null,
+        "nonce": null,
+        "approvedAt": null
+      },
+      "policyHash": "0x13640eff5d6bda701c8e051b2827841a9ba8518f978f2783e416243ccb4a85a7",
+      "evidenceCid": null,
+      "auth": {
+        "mode": "key",
+        "proof": null,
+        "ringLocation": null
+      },
+      "sig": "0x3a0aeea76cfe12a0defea595cbe85e964063f750617e4e35691833e2e2ba165a679f04d8ed741c90e73015147bad8fa2f530e407515ca1db945e79a0ce06be83"
+    },
+    {
+      "v": "mandate/receipt/1",
+      "agent": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+      "mandate": {
+        "hub": "0x1111111111111111111111111111111111111111",
+        "id": "1"
+      },
+      "seq": "2",
+      "prev": "0xd473a98dea6c2939f7f123ab5a1cff433f79edee5a50170da30bc5dbcf0e756c",
+      "ts": "1751500802000",
+      "action": {
+        "kind": "transfer",
+        "chain": "paseo-asset-hub",
+        "target": "0x2222222222222222222222222222222222222222",
+        "valuePlanck": "20000000000",
+        "callHash": "0x6ff1ef3790b4ccf87d8e13f5e32ed31144dd939cf5cdd54bc7fbd5113bf47a31",
+        "txHash": null
+      },
+      "model": {
+        "provider": "local",
+        "id": "llama-3.3-70b-instruct-q4_K_M",
+        "weightsHash": "0xdca57bdc0647c2dbc0906bbe75ffc1f27536f7504ed3ee90639198f06e766c3a",
+        "mode": "open-pinned"
+      },
+      "io": {
+        "inputCommit": "0x1c9a47d04bdab465d0aa4371a871cf29d9c0ae5237954a66bca964205dc743ea",
+        "outputCommit": "0xb9b36db6020fa0f9af72e17c4ba68e999f2964cd1d0c942244d72b9346f7cacd",
+        "outputPublic": "vector action 2"
+      },
+      "approval": {
+        "band": "auto",
+        "intentHash": null,
+        "ownerSig": null,
+        "nonce": null,
+        "approvedAt": null
+      },
+      "policyHash": "0x13640eff5d6bda701c8e051b2827841a9ba8518f978f2783e416243ccb4a85a7",
+      "evidenceCid": null,
+      "auth": {
+        "mode": "key",
+        "proof": null,
+        "ringLocation": null
+      },
+      "sig": "0x567a15194794b05c72668cab3c5d0632f020be601e09d2f94665dec83e7dc425597781d6ecbf1a664c001649e2bb17a141fae4daf88106c018fe8049926d068d"
+    },
+    {
+      "v": "mandate/receipt/1",
+      "agent": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+      "mandate": {
+        "hub": "0x1111111111111111111111111111111111111111",
+        "id": "1"
+      },
+      "seq": "3",
+      "prev": "0x9e3ac61672a173419289e45e758878a1a4e43cf3bee2611a8adeb88c82a8309c",
+      "ts": "1751500803000",
+      "action": {
+        "kind": "transfer",
+        "chain": "paseo-asset-hub",
+        "target": "0x2222222222222222222222222222222222222222",
+        "valuePlanck": "30000000000",
+        "callHash": "0x7e30dbc962533c376ff501b742b65a28f7b8acccdc9dc1685f1747b1ff7c6ee3",
+        "txHash": null
+      },
+      "model": {
+        "provider": "local",
+        "id": "llama-3.3-70b-instruct-q4_K_M",
+        "weightsHash": "0xdca57bdc0647c2dbc0906bbe75ffc1f27536f7504ed3ee90639198f06e766c3a",
+        "mode": "open-pinned"
+      },
+      "io": {
+        "inputCommit": "0x51d963e44f4a64f32d25f85dde664bd0e6bc0637be30e7f856239338e20d169e",
+        "outputCommit": "0x9191fbc4b604f75cc3c8ef961d3484bfb7d7cf57258c05c4b8befc95a77a86bc",
+        "outputPublic": "vector action 3"
+      },
+      "approval": {
+        "band": "auto",
+        "intentHash": null,
+        "ownerSig": null,
+        "nonce": null,
+        "approvedAt": null
+      },
+      "policyHash": "0x13640eff5d6bda701c8e051b2827841a9ba8518f978f2783e416243ccb4a85a7",
+      "evidenceCid": null,
+      "auth": {
+        "mode": "key",
+        "proof": null,
+        "ringLocation": null
+      },
+      "sig": "0xa04bcb6e6f7ac4e4373152579fc7c4e5727b070f73baf355107fc80d3feb344ada097ea43f20b11ace37fe9afc449869a9a714419b347a01ceef61b982ee998a"
+    },
+    {
+      "v": "mandate/receipt/1",
+      "agent": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+      "mandate": {
+        "hub": "0x1111111111111111111111111111111111111111",
+        "id": "1"
+      },
+      "seq": "4",
+      "prev": "0xcc77f2243d71597e470d607be80046a8123df25977cf279b8ee34d7a368453a0",
+      "ts": "1751500804000",
+      "action": {
+        "kind": "heartbeat",
+        "chain": "paseo-asset-hub",
+        "target": null,
+        "valuePlanck": null,
+        "callHash": null,
+        "txHash": null
+      },
+      "model": {
+        "provider": "local",
+        "id": "llama-3.3-70b-instruct-q4_K_M",
+        "weightsHash": "0xdca57bdc0647c2dbc0906bbe75ffc1f27536f7504ed3ee90639198f06e766c3a",
+        "mode": "open-pinned"
+      },
+      "io": {
+        "inputCommit": "0x1e9f812b73fab7a8f4e9bef922af6b7c764344fda03f36dc55c976ed96b968e0",
+        "outputCommit": "0x413b5026417a71a3a7110e25ca20bac008ee07953fb2d88b9b54350aab2a4fc4",
+        "outputPublic": "{\"confirms\":{\"seq\":\"3\",\"txHash\":\"0xabababababababababababababababababababababababababababababababab\"}}"
+      },
+      "approval": {
+        "band": "n/a",
+        "intentHash": null,
+        "ownerSig": null,
+        "nonce": null,
+        "approvedAt": null
+      },
+      "policyHash": "0x13640eff5d6bda701c8e051b2827841a9ba8518f978f2783e416243ccb4a85a7",
+      "evidenceCid": null,
+      "auth": {
+        "mode": "key",
+        "proof": null,
+        "ringLocation": null
+      },
+      "sig": "0x309df76eef0565a16bdeb40024be29b9c6d9cb5ba78bdd5106c29b1dabfad16162efa16662ec0ef523e4c4dd0b4f30c9b9e1c1b6cc02498553dce2817083b98a"
+    },
+    {
+      "v": "mandate/receipt/1",
+      "agent": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+      "mandate": {
+        "hub": "0x1111111111111111111111111111111111111111",
+        "id": "1"
+      },
+      "seq": "5",
+      "prev": "0x773668004bcaf002294d3df5889aa1e52e128b07bc64033856b11926cb23236f",
+      "ts": "1751500805000",
+      "action": {
+        "kind": "transfer",
+        "chain": "paseo-asset-hub",
+        "target": "0x2222222222222222222222222222222222222222",
+        "valuePlanck": "50000000000",
+        "callHash": "0xe23795e31fd54a0f8381b91862d0573c94acde8685709f845a8a8c84cc128dc9",
+        "txHash": null
+      },
+      "model": {
+        "provider": "local",
+        "id": "llama-3.3-70b-instruct-q4_K_M",
+        "weightsHash": "0xdca57bdc0647c2dbc0906bbe75ffc1f27536f7504ed3ee90639198f06e766c3a",
+        "mode": "open-pinned"
+      },
+      "io": {
+        "inputCommit": "0x4546abd4b1eec1375485453afd631c2853c7b8d6b49f50bf9317235776e915a4",
+        "outputCommit": "0x1b38fb0d91ba687cd300ec0da773bcbffaeb252792b7b185d3c3d018235e4273",
+        "outputPublic": "vector action 5"
+      },
+      "approval": {
+        "band": "approved",
+        "intentHash": "0x82b3a9513e1fed1a53ef43dcda6446a0a3669f1369fa377c22b063e5c32c8895",
+        "ownerSig": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "nonce": "1",
+        "approvedAt": "1751500899000"
+      },
+      "policyHash": "0x13640eff5d6bda701c8e051b2827841a9ba8518f978f2783e416243ccb4a85a7",
+      "evidenceCid": null,
+      "auth": {
+        "mode": "key",
+        "proof": null,
+        "ringLocation": null
+      },
+      "sig": "0x060260fb3cb80fae32fb5356668e089c17fd4fd7fbb222cc8a766fe63192c516848c98b9a78a1212cf2c752849f9c8ca4532b08e607465c590aa582d5acb718a"
+    }
+  ],
+  "hashes": [
+    "0xd473a98dea6c2939f7f123ab5a1cff433f79edee5a50170da30bc5dbcf0e756c",
+    "0x9e3ac61672a173419289e45e758878a1a4e43cf3bee2611a8adeb88c82a8309c",
+    "0xcc77f2243d71597e470d607be80046a8123df25977cf279b8ee34d7a368453a0",
+    "0x773668004bcaf002294d3df5889aa1e52e128b07bc64033856b11926cb23236f",
+    "0xb33c406c48e1ae5baffede727e1a13d0b0b3d29cc610bae39335b0cd257b00fd"
+  ]
+}

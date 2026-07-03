@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mandate.dev/spec/checkpoint.schema.json",
+  "title": "mandate/checkpoint/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "agent", "mandate", "fromSeq", "toSeq", "root", "prevRoot", "ts", "sig"],
+  "properties": {
+    "v": { "const": "mandate/checkpoint/1" },
+    "agent": { "$ref": "#/$defs/pubkey" },
+    "mandate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hub", "id"],
+      "properties": {
+        "hub": { "$ref": "#/$defs/h160" },
+        "id": { "$ref": "#/$defs/u64" }
+      }
+    },
+    "fromSeq": { "$ref": "#/$defs/u64" },
+    "toSeq": { "$ref": "#/$defs/u64" },
+    "root": { "$ref": "#/$defs/hash32" },
+    "prevRoot": { "$ref": "#/$defs/hash32" },
+    "ts": { "$ref": "#/$defs/unixMs" },
+    "sig": { "$ref": "#/$defs/sig" }
+  },
+  "$defs": {
+    "hash32": { "type": "string", "pattern": "^0x[0-9a-f]{64}$" },
+    "pubkey": { "type": "string", "pattern": "^0x[0-9a-f]{64}$" },
+    "h160": { "type": "string", "pattern": "^0x[0-9a-fA-F]{40}$" },
+    "sig": { "type": "string", "pattern": "^0x[0-9a-f]{128}$" },
+    "u64": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,19})$" },
+    "unixMs": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,19})$" }
+  }
+}

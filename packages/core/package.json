@@ -1,0 +1,26 @@
+{
+  "name": "@mandate/core",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "exports": {
+    ".": "./dist/src/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test dist/test/*.test.js",
+    "gen-vectors": "node dist/scripts/gen-vectors.js"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.2.0",
+    "@polkadot/keyring": "13.5.7",
+    "@polkadot/util": "13.5.7",
+    "@polkadot/util-crypto": "13.5.7",
+    "ajv": "8.17.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "5.9.3"
+  }
+}

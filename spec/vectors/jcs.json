@@ -1,0 +1,72 @@
+{
+  "v": 1,
+  "cases": [
+    {
+      "name": "key-ordering",
+      "input": {
+        "0": "zero",
+        "b": "2",
+        "a": "1"
+      },
+      "canonical": "{\"0\":\"zero\",\"a\":\"1\",\"b\":\"2\"}",
+      "blake2b256": "0xabfc7e72ef7bbf48c636c07c9aff09024067d1da40ecdfed7e55fd30e686ed72"
+    },
+    {
+      "name": "nested",
+      "input": {
+        "z": {
+          "y": [
+            "a",
+            null,
+            true,
+            false
+          ],
+          "x": {}
+        },
+        "a": []
+      },
+      "canonical": "{\"a\":[],\"z\":{\"x\":{},\"y\":[\"a\",null,true,false]}}",
+      "blake2b256": "0xeb48e21bb268128c9d238b8aeeffb4c99b3872d4c3c77246b4a89a888fd66c62"
+    },
+    {
+      "name": "unicode",
+      "input": {
+        "étude": "café",
+        "€": "☃",
+        "emoji": "🤖"
+      },
+      "canonical": "{\"emoji\":\"🤖\",\"étude\":\"café\",\"€\":\"☃\"}",
+      "blake2b256": "0x8670486ebeacf1f17f523dda90cb8079860f74f74713972512d3ca46687f6af4"
+    },
+    {
+      "name": "escapes",
+      "input": {
+        "s": "line\nbreak\ttab \"quote\" \\slash\u0000"
+      },
+      "canonical": "{\"s\":\"line\\nbreak\\ttab \\\"quote\\\" \\\\slash\\u0000\"}",
+      "blake2b256": "0xb7dd13fa40b7816354e28273c7286316b0d3737a98b0e4e30787a36c35ef039b"
+    },
+    {
+      "name": "numbers",
+      "input": {
+        "i": 42,
+        "neg": -1,
+        "zero": 0,
+        "frac": 0.5,
+        "exp": 1e+21,
+        "tiny": 1e-7
+      },
+      "canonical": "{\"exp\":1e+21,\"frac\":0.5,\"i\":42,\"neg\":-1,\"tiny\":1e-7,\"zero\":0}",
+      "blake2b256": "0x400ea5c786caad394bc92f22299899f4967ee5b1373052a5f0aa012f89ceba34"
+    },
+    {
+      "name": "bignum-strings",
+      "input": {
+        "u64max": "18446744073709551615",
+        "u128": "340282366920938463463374607431768211455"
+      },
+      "canonical": "{\"u128\":\"340282366920938463463374607431768211455\",\"u64max\":\"18446744073709551615\"}",
+      "blake2b256": "0x1b3700ba3dbf351aeaba0b981db747594a92b5113a28e1c3984c702071548770"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+out/
+cache/
+broadcast/
+.env
+*.env
+.DS_Store
+*.wal
+*.wal.enc

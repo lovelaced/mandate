@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mandate.dev/spec/receipt.schema.json",
+  "title": "mandate/receipt/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "agent", "mandate", "seq", "prev", "ts", "action", "model", "io", "approval", "policyHash", "evidenceCid", "auth", "sig"],
+  "properties": {
+    "v": { "const": "mandate/receipt/1" },
+    "agent": { "$ref": "#/$defs/pubkey" },
+    "mandate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hub", "id"],
+      "properties": {
+        "hub": { "$ref": "#/$defs/h160" },
+        "id": { "$ref": "#/$defs/u64" }
+      }
+    },
+    "seq": { "$ref": "#/$defs/u64" },
+    "prev": { "$ref": "#/$defs/hash32" },
+    "ts": { "$ref": "#/$defs/unixMs" },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "chain", "target", "valuePlanck", "callHash", "txHash"],
+      "properties": {
+        "kind": { "enum": ["transfer", "contract-call", "xcm", "statement", "bulletin-put", "inference", "heartbeat", "task-claim", "task-submit"] },
+        "chain": { "enum": ["paseo-asset-hub", "paseo", "bulletin", "statement-store", "local"] },
+        "target": { "oneOf": [{ "$ref": "#/$defs/h160" }, { "$ref": "#/$defs/pubkey" }, { "type": "null" }] },
+        "valuePlanck": { "oneOf": [{ "$ref": "#/$defs/u128" }, { "type": "null" }] },
+        "callHash": { "oneOf": [{ "$ref": "#/$defs/hash32" }, { "type": "null" }] },
+        "txHash": { "oneOf": [{ "$ref": "#/$defs/hash32" }, { "type": "null" }] }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "id", "weightsHash", "mode"],
+      "properties": {
+        "provider": { "type": "string" },
+        "id": { "type": "string" },
+        "weightsHash": { "oneOf": [{ "$ref": "#/$defs/hash32" }, { "type": "null" }] },
+        "mode": { "enum": ["open-pinned", "closed-api"] }
+      }
+    },
+    "io": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inputCommit", "outputCommit", "outputPublic"],
+      "properties": {
+        "inputCommit": { "$ref": "#/$defs/hash32" },
+        "outputCommit": { "$ref": "#/$defs/hash32" },
+        "outputPublic": { "type": ["string", "null"] }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["band", "intentHash", "ownerSig", "nonce", "approvedAt"],
+      "properties": {
+        "band": { "enum": ["auto", "approved", "n/a"] },
+        "intentHash": { "oneOf": [{ "$ref": "#/$defs/hash32" }, { "type": "null" }] },
+        "ownerSig": { "oneOf": [{ "type": "string", "pattern": "^0x[0-9a-f]{128,130}$" }, { "type": "null" }] },
+        "nonce": { "oneOf": [{ "$ref": "#/$defs/u64" }, { "type": "null" }] },
+        "approvedAt": { "oneOf": [{ "$ref": "#/$defs/unixMs" }, { "type": "null" }] }
+      }
+    },
+    "policyHash": { "$ref": "#/$defs/hash32" },
+    "evidenceCid": { "type": ["string", "null"] },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "proof", "ringLocation"],
+      "properties": {
+        "mode": { "enum": ["alias", "key"] },
+        "proof": { "type": ["string", "null"] },
+        "ringLocation": { "type": ["string", "null"] }
+      }
+    },
+    "sig": { "$ref": "#/$defs/sig" }
+  },
+  "$defs": {
+    "hash32": { "type": "string", "pattern": "^0x[0-9a-f]{64}$" },
+    "pubkey": { "type": "string", "pattern": "^0x[0-9a-f]{64}$" },
+    "h160": { "type": "string", "pattern": "^0x[0-9a-fA-F]{40}$" },
+    "sig": { "type": "string", "pattern": "^0x[0-9a-f]{128}$" },
+    "u64": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,19})$" },
+    "u128": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,38})$" },
+    "unixMs": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,19})$" }
+  }
+}

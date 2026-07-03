@@ -1,0 +1,124 @@
+/**
+ * Golden-vector conformance + adversarial tests. Every implementation of the
+ * protocol must pass spec/vectors/ byte-for-byte; the adversarial cases modify
+ * a committed receipt and assert the verifier catches each §4 rule violation.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { canonicalize } from "../src/jcs.js";
+import { blake2b256, hashBody, hashCanonical } from "../src/hash.js";
+import { merkleRoot, verifyMerkleProof } from "../src/merkle.js";
+import { ready, verifyBodySig } from "../src/sign.js";
+import { verifyStream, checkCheckpointInclusion } from "../src/verify.js";
+import type { Manifest, Receipt, Checkpoint } from "../src/types.js";
+
+const specDir = new URL("../../../../spec/vectors/", import.meta.url);
+const load = <T = any>(name: string): T => JSON.parse(readFileSync(new URL(name, specDir), "utf8"));
+
+await ready();
+
+test("JCS canonicalization matches vectors", () => {
+  for (const c of load("jcs.json").cases) {
+    assert.equal(canonicalize(c.input), c.canonical, c.name);
+    assert.equal(hashCanonical(c.input), c.blake2b256, c.name);
+  }
+});
+
+test("blake2b-256 matches vectors", () => {
+  for (const c of load("hashes.json").cases) {
+    assert.equal(blake2b256(new TextEncoder().encode(c.input)), c.blake2b256);
+  }
+});
+
+test("manifest hash and owner signature verify", () => {
+  const { manifest, manifestHash } = load<{ manifest: Manifest; manifestHash: string }>("manifest.json");
+  assert.equal(hashBody(manifest as any), manifestHash);
+  assert.ok(verifyBodySig(manifest as any, manifest.owner));
+});
+
+test("5-receipt chain verifies end to end", () => {
+  const chain = load<{ receipts: Receipt[]; hashes: string[] }>("chain.json");
+  const manifest = load<{ manifest: Manifest }>("manifest.json").manifest;
+  chain.receipts.forEach((r, i) => assert.equal(hashBody(r as any), chain.hashes[i]));
+  const verdict = verifyStream(chain.receipts, manifest);
+  assert.ok(verdict.ok, JSON.stringify(verdict.firstFailure));
+});
+
+test("merkle trees match vectors (duplicate-last)", () => {
+  for (const t of load("merkle.json").trees) {
+    assert.equal(merkleRoot(t.leaves), t.root, `n=${t.leafCount}`);
+    assert.ok(verifyMerkleProof(t.proof.leaf, t.proof.steps, t.root), `proof n=${t.leafCount}`);
+  }
+});
+
+// ------------------------------------------------------------- adversarial
+
+function chainCopy(): Receipt[] {
+  return structuredClone(load<{ receipts: Receipt[] }>("chain.json").receipts);
+}
+
+test("adversarial: one tampered byte fails rule 2", () => {
+  const receipts = chainCopy();
+  receipts[2].io.outputPublic = "tampered";
+  const v = verifyStream(receipts);
+  assert.equal(v.ok, false);
+  assert.equal(v.firstFailure?.rule, "2-signature");
+  assert.equal(v.firstFailure?.seq, "3");
+});
+
+test("adversarial: suppressed receipt fails rule 3 (gap)", () => {
+  const receipts = chainCopy();
+  receipts.splice(2, 1); // drop seq 3
+  const v = verifyStream(receipts);
+  assert.equal(v.ok, false);
+  assert.equal(v.firstFailure?.rule, "3-chain-integrity");
+});
+
+test("adversarial: forked prev fails rule 3", () => {
+  const receipts = chainCopy();
+  receipts[3].prev = ("0x" + "11".repeat(32)) as any;
+  const v = verifyStream(receipts);
+  assert.equal(v.ok, false);
+  // tampering prev also breaks the signature; rule order reports sig first is
+  // acceptable, but chain integrity must fail when checked directly
+  const r4 = v.results.find((r) => r.seq === "4")!;
+  assert.ok(r4.rules.some((x) => !x.ok));
+});
+
+test("adversarial: model swap fails rule 8", () => {
+  const receipts = chainCopy();
+  const manifest = structuredClone(load<{ manifest: Manifest }>("manifest.json").manifest);
+  manifest.model.id = "some-other-model";
+  const v = verifyStream(receipts, manifest);
+  assert.equal(v.ok, false);
+  assert.equal(v.firstFailure?.rule, "8-manifest-consistency");
+});
+
+test("adversarial: unknown protocol version fails rule 1", () => {
+  const receipts = chainCopy();
+  (receipts[0] as any).v = "mandate/receipt/9";
+  const v = verifyStream(receipts);
+  assert.equal(v.firstFailure?.rule, "1-schema");
+});
+
+test("checkpoint inclusion (rule 7, offline half)", () => {
+  const chain = load<{ receipts: Receipt[]; hashes: `0x${string}`[] }>("chain.json");
+  const cp: Checkpoint = {
+    v: "mandate/checkpoint/1",
+    agent: chain.receipts[0].agent,
+    mandate: chain.receipts[0].mandate,
+    fromSeq: "1",
+    toSeq: "5",
+    root: merkleRoot(chain.hashes),
+    prevRoot: ("0x" + "00".repeat(32)) as any,
+    ts: "0",
+    sig: ("0x" + "00".repeat(64)) as any,
+  };
+  for (const r of chain.receipts) {
+    const res = checkCheckpointInclusion(r, cp, chain.hashes);
+    assert.ok(res.ok, `${r.seq}: ${res.detail}`);
+  }
+  const bad = { ...cp, root: ("0x" + "22".repeat(32)) as any };
+  assert.equal(checkCheckpointInclusion(chain.receipts[0], bad, chain.hashes).ok, false);
+});

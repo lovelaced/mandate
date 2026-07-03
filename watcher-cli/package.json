@@ -1,0 +1,19 @@
+{
+  "name": "@mandate/watcher",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "watcher": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node dist/index.js vectors"
+  },
+  "dependencies": {
+    "@mandate/core": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "5.9.3"
+  }
+}
