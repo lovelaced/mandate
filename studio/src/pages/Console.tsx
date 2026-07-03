@@ -3,26 +3,29 @@ import type { HostEnvironment } from "../lib/host/detect";
 /**
  * Owner console shell (§9.3). Requires a connected owner; inside a host
  * (Polkadot Desktop or dotli) accounts come from the container bridge —
- * no QR flow needed in the studio, the host handles pairing.
+ * the host handles pairing, no QR here.
  */
 export function ConsolePage({ env }: { env: HostEnvironment }) {
   return (
-    <>
-      <h1>Owner console</h1>
+    <div className="container page">
+      <span className="eyebrow">Owner's desk</span>
+      <h1>Your agents, your rules</h1>
+      <p className="lede">
+        Pending approvals, the band editor, and the two buttons that matter — labeled with their
+        real consequences: “Pause — next block, reversible.” “Revoke — permanent, funds sweep back
+        to you.”
+      </p>
       {env === "standalone" ? (
         <div className="empty">
-          Connect with Polkadot to manage your agents. Inside Polkadot Desktop or dotli this happens
-          automatically through the host; standalone browser signing (extension tier) is week-1 open
-          decision §13.7.
+          Connect with Polkadot to open your desk. Inside Polkadot Desktop or the dotli browser
+          this happens automatically — nothing to install, no account to create.
         </div>
       ) : (
         <div className="empty">
-          Host session detected ({env}). The live console — pending-approvals inbox, band editor,
-          pause/revoke with their real consequences spelled out — lands with the Hub contract
-          client. Controls will say exactly what happens: “Pause — next block, reversible” /
-          “Revoke — permanent, sweeps funds back to you.”
+          Host session detected ({env}). The live desk — approvals inbox, spend meters, band
+          editor, kill switches — opens when the Hub contract client lands.
         </div>
       )}
-    </>
+    </div>
   );
 }

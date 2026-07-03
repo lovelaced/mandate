@@ -39,16 +39,18 @@ export function TransparencyConsole() {
             </details>
           ))}
           <div className="footerline">
-            no rendered fact without a source · no signature without a preview · verify independently:{" "}
-            <code>npx @mandate/watcher verify</code> · spec/PROTOCOL.md is the truth
+            the audit tape: no rendered fact without a source · no signature without a preview ·
+            verify independently: <code>npx @mandate/watcher verify</code>
           </div>
         </div>
       )}
       <button className="console-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span className="dot">●</span>
         <span>
-          transparency console — {entries.length} event{entries.length === 1 ? "" : "s"}
-          {entries.length > 0 && !open ? ` · latest: ${entries[entries.length - 1].summary}` : ""}
+          audit tape — {entries.length} event{entries.length === 1 ? "" : "s"}
+          {entries.length > 0 && !open && (
+            <span className="latest"> · latest: {entries[entries.length - 1].summary.slice(0, 80)}</span>
+          )}
         </span>
         <kbd>`</kbd>
       </button>

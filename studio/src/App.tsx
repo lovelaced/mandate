@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { detectHostEnvironment, tierLabel } from "./lib/host/detect";
 import { log } from "./lib/telemetry";
 import { TransparencyConsole } from "./components/TransparencyConsole";
-import { IndexPage } from "./pages/Index";
+import { LandingPage } from "./pages/Landing";
+import { RegistryPage } from "./pages/Index";
 import { AgentPage } from "./pages/Agent";
 import { WizardPage } from "./pages/Wizard";
 import { ConsolePage } from "./pages/Console";
@@ -11,7 +12,10 @@ import { ConsolePage } from "./pages/Console";
 function useHashRoute(): string {
   const [route, setRoute] = useState(() => window.location.hash.slice(1) || "/");
   useEffect(() => {
-    const onChange = () => setRoute(window.location.hash.slice(1) || "/");
+    const onChange = () => {
+      setRoute(window.location.hash.slice(1) || "/");
+      window.scrollTo(0, 0);
+    };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
@@ -35,23 +39,27 @@ export function App() {
 
   let page;
   if (route.startsWith("/agent/")) page = <AgentPage agentKey={route.slice("/agent/".length)} />;
+  else if (route.startsWith("/agents")) page = <RegistryPage />;
   else if (route.startsWith("/create")) page = <WizardPage />;
   else if (route.startsWith("/console")) page = <ConsolePage env={env} />;
-  else page = <IndexPage />;
+  else page = <LandingPage />;
 
-  const active = (prefix: string) =>
-    (prefix === "/" ? route === "/" : route.startsWith(prefix)) ? "active" : "";
+  const active = (prefix: string) => (route.startsWith(prefix) ? "active" : "");
 
   return (
     <>
-      <header className="topbar">
-        <a className="wordmark" href="#/">Mandate</a>
-        <nav>
-          <a className={active("/")} href="#/">Agents</a>
-          <a className={active("/create")} href="#/create">Create</a>
-          <a className={active("/console")} href="#/console">Console</a>
-        </nav>
-        <span className="tier">{tierLabel(env)}</span>
+      <header className="masthead">
+        <div className="masthead-inner">
+          <a className="wordmark" href="#/">
+            Mandate <small>studio</small>
+          </a>
+          <nav>
+            <a className={active("/agents") || active("/agent/")} href="#/agents">Registry</a>
+            <a className={active("/create")} href="#/create">Create</a>
+            <a className={active("/console")} href="#/console">Console</a>
+          </nav>
+          <span className="tier">{tierLabel(env)}</span>
+        </div>
       </header>
       <main>{page}</main>
       <TransparencyConsole />
