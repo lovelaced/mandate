@@ -8,17 +8,6 @@
  * transports stay swappable and testable.
  */
 import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
-import { readFileSync } from "node:fs";
-
-// spec/ is the root of truth; schemas are loaded from it at runtime.
-// (Browser bundles inject them via setSchemas() instead.)
-const specDir = new URL("../../../../spec/", import.meta.url); // dist/src/ -> repo root /spec/
-function loadSchema(name: string): object {
-  return JSON.parse(readFileSync(new URL(name, specDir), "utf8"));
-}
-const receiptSchema = loadSchema("receipt.schema.json");
-const checkpointSchema = loadSchema("checkpoint.schema.json");
-const manifestSchema = loadSchema("manifest.schema.json");
 import { hashBody, ZERO_HASH, type Hex32 } from "./hash.js";
 import { merkleProof, merkleRoot, verifyMerkleProof } from "./merkle.js";
 import { verifyBodySig } from "./sign.js";
@@ -37,19 +26,51 @@ export interface RuleResult {
   detail: string;
 }
 
+// spec/ is the root of truth. In Node the schemas self-load from the repo;
+// browser bundles must inject them (as JSON imports) via setSchemas() before
+// the first verification.
 const ajv = new Ajv2020({ allErrors: false, strict: false });
-const validators: Record<string, ValidateFunction> = {
-  "mandate/receipt/1": ajv.compile(receiptSchema),
-  "mandate/checkpoint/1": ajv.compile(checkpointSchema),
-  "mandate/manifest/1": ajv.compile(manifestSchema),
-};
+let validators: Record<string, ValidateFunction> | null = null;
+
+export interface SchemaSet {
+  receipt: object;
+  checkpoint: object;
+  manifest: object;
+}
+
+export function setSchemas(schemas: SchemaSet): void {
+  validators = {
+    "mandate/receipt/1": ajv.compile(schemas.receipt),
+    "mandate/checkpoint/1": ajv.compile(schemas.checkpoint),
+    "mandate/manifest/1": ajv.compile(schemas.manifest),
+  };
+}
+
+function getValidators(): Record<string, ValidateFunction> {
+  if (validators) return validators;
+  const fs = (globalThis as { process?: { getBuiltinModule?: (m: string) => unknown } }).process?.getBuiltinModule?.("node:fs") as
+    | { readFileSync: (p: URL, e: string) => string }
+    | undefined;
+  if (!fs) {
+    throw new Error("schemas not loaded — call setSchemas() before verifying (browser bundles must inject spec/*.schema.json)");
+  }
+  const specDir = new URL("../../../../spec/", import.meta.url); // dist/src/ -> repo root /spec/
+  const load = (name: string) => JSON.parse(fs.readFileSync(new URL(name, specDir), "utf8"));
+  setSchemas({
+    receipt: load("receipt.schema.json"),
+    checkpoint: load("checkpoint.schema.json"),
+    manifest: load("manifest.schema.json"),
+  });
+  return validators!;
+}
 
 export function checkSchema(obj: unknown): RuleResult {
+  const vals = getValidators();
   const v = (obj as { v?: unknown })?.v;
-  if (typeof v !== "string" || !(v in validators)) {
+  if (typeof v !== "string" || !(v in vals)) {
     return { rule: "1-schema", ok: false, detail: `unknown protocol version ${JSON.stringify(v)}` };
   }
-  const validate = validators[v];
+  const validate = vals[v];
   const ok = validate(obj) as boolean;
   return {
     rule: "1-schema",

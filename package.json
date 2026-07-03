@@ -6,7 +6,8 @@
   "workspaces": [
     "packages/*",
     "watcher-cli",
-    "daemon"
+    "daemon",
+    "studio"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
