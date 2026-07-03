@@ -11,8 +11,13 @@
   },
   "dependencies": {
     "@mandate/core": "0.1.0",
+    "@noble/hashes": "2.2.0",
+    "@novasamatech/statement-store": "^0.8.10",
     "@parity/product-sdk-cloud-storage": "^0.6.7",
     "@parity/product-sdk-statement-store": "^0.5.0",
+    "@parity/product-sdk-terminal": "^0.5.4",
+    "@polkadot-api/substrate-bindings": "^0.20.3",
+    "@polkadot-api/ws-provider": "^0.9.0",
     "@polkadot/keyring": "13.5.7",
     "polkadot-api": "^2.1.7"
   },
