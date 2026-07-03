@@ -11,6 +11,10 @@
   "dependencies": {
     "@mandate/core": "0.1.0",
     "@novasamatech/host-api-wrapper": "^0.7.9",
+    "@parity/product-sdk-chain-client": "^0.7.7",
+    "@parity/product-sdk-contracts": "^0.8.3",
+    "@parity/product-sdk-descriptors": "^0.6.2",
+    "polkadot-api": "^2.1.7",
     "react": "19.2.0",
     "react-dom": "19.2.0"
   },

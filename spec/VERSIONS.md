@@ -7,16 +7,20 @@ that re-run the golden vectors and the full test matrix.
 | Component | Pin | Notes |
 |---|---|---|
 | Node | >= 22 | daemon + tooling |
-| `@parity/product-sdk-crypto` | 0.1.1 | blake2b256 reference; we use @noble/hashes locally, vectors assert equality of output |
-| `@parity/product-sdk-statement-store` | 0.5.0 | statement plane (integration pending — see PROTOCOL.md §Open) |
-| `@parity/product-sdk-host` | 0.12.0 | Bulletin endpoints, notifications |
-| `@polkadot/util-crypto` | 14.0.3 | sr25519 sign/verify (schnorrkel wasm) |
-| `@noble/hashes` | 2.x | blake2b-256 |
-| Foundry / forge | 0.2.0 (31c24b0) | contracts toolchain |
-| solc | ^0.8.24 | via foundry |
-| Paseo Hub runtime specVersion | TBD at deploy | record with `dot paseo-asset-hub.apis.Core.version --json` |
-| Bulletin instance | TBD — `bulletin` vs `bulletin-next` (open decision §13.8) | record RPC + IPFS gateway when chosen |
-| dotNS Registry / ContentResolver | TBD | resolve from dotli-community `packages/config/src/network.ts` |
+| `@parity/product-sdk-chain-client` | 0.7.7 | PAPI chain access — ALL chain access is substrate-native WebSocket; **no ETH RPC anywhere** |
+| `@parity/product-sdk-descriptors` | 0.6.2 | subpath imports only (`/paseo-asset-hub`, `/paseo-bulletin`) |
+| `@parity/product-sdk-contracts` | 0.8.3 | Revive contract query/tx (`createContractFromClient`; `.query()` = ReviveApi dry-run) |
+| `@parity/product-sdk-signer` | 0.9.0 | `SignerManager`; product accounts via `host_create_transaction` (required: Paseo Next v2 ships `AsPgas`) |
+| `@parity/product-sdk-statement-store` | 0.5.0 | 512-byte statements → receipt announcements (PROTOCOL.md §1a) |
+| `@parity/product-sdk-cloud-storage` | 0.6.7 | Bulletin `store()` builder, CIDv1 blake2b-256; container reads via host preimage |
+| `@parity/product-sdk-host` | 0.12.0 | container detection, notifications, resource allocation |
+| `@polkadot/util-crypto` | 13.5.7 | sr25519 sign/verify (schnorrkel wasm) |
+| `@noble/hashes` | 2.2.0 | blake2b-256 |
+| Foundry / forge | 0.2.0 (31c24b0) | **test harness only** (EVM semantics); deploy is resolc → PolkaVM → `Revive.instantiate_with_code` via PAPI |
+| solc | ^0.8.24 (via foundry) + resolc for deploy artifacts | resolc version TBD at first deploy — record here |
+| Target network | **Paseo Next v2** | Asset Hub Next genesis `0x173cea9d…`, `wss://paseo-asset-hub-next-rpc.polkadot.io`; Bulletin Next `wss://paseo-bulletin-next-rpc.polkadot.io`. v1 endpoints retired 2026-05-20 |
+| Asset Hub runtime specVersion | TBD at deploy | record at first deploy |
+| dotNS deployment | `bulletin-deploy` CLI, env `paseo-next-v2` | see ops/publish-studio.sh |
 
 ## Golden vector provenance
 

@@ -23,11 +23,11 @@ cd contracts && forge test                # 41 tests: bands, kill paths, escrow,
 |---|---|
 | `spec/` — schemas, PROTOCOL.md, golden vectors | ✅ committed, all implementations pass in CI |
 | `packages/core` — JCS, blake2b-256, Merkle (duplicate-last), sr25519 receipts, verifier rules 1–3/7/8 | ✅ tested incl. adversarial cases |
-| `contracts/` — `MandateHub` (three-band authorization, four kill paths, checkpoints, disputes) + `TaskEscrow` | ✅ 41 forge tests green |
+| `contracts/` — `MandateHub` (three-band authorization, four kill paths, checkpoints, disputes) + `TaskEscrow` | ✅ 41 forge tests green (forge = test harness only; deploy is resolc → `Revive.instantiate_with_code` via polkadot-api — **no ETH RPC anywhere**) |
 | `daemon/` — attestor + WAL (crash-safe), checkpointer | ✅ chaos drills green; pairing/transports next |
 | `watcher-cli` — the counter-artifact | ✅ offline verify + vectors; live subscription pending SDK wiring |
-| `studio/` — wizard, owner console, public glass box | ⏳ scaffold next (M2 week) |
-| Paseo deployment, Bulletin auth, statement-store integration | ⏳ ops runbook stubs in `ops/` |
+| `studio/` — wizard, owner console, public glass box, transparency console | ✅ scaffold live; Hub reads via ReviveApi dry-runs when `VITE_MANDATE_HUB` is set |
+| Paseo Next v2 deployment, Bulletin auth, statement announcements | ⏳ ops runbook in `ops/`; receipt-announcement design in `spec/PROTOCOL.md` §1a |
 
 ## Layout
 

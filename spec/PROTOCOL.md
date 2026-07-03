@@ -24,10 +24,49 @@ vectors live in `spec/vectors/` and every implementation must pass them in CI.
    `prev` is 64 zero hex chars (`0x000…0`).
 6. **Timestamps** — Unix milliseconds as strings. Informational only; no
    verification rule depends on wall-clock honesty.
-7. **Protocol strings** — `mandate/receipt/1`, `mandate/checkpoint/1`,
-   `mandate/manifest/1`, `mandate/negotiation/1`,
+7. **Protocol strings** — `mandate/receipt/1`, `mandate/receipt-ann/1`,
+   `mandate/checkpoint/1`, `mandate/manifest/1`, `mandate/negotiation/1`,
    `mandate/approval-request/1`, `mandate/approval/1`. Version bumps are
    whole-number and breaking; verifiers reject unknown versions loudly.
+
+## 1a. Transport mapping (normative — no ETH RPC anywhere)
+
+All chain access is substrate-native via polkadot-api over WebSocket; the
+Ethereum JSON-RPC shim is not used by any component, ever.
+
+| Concern | Mechanism |
+|---|---|
+| Contract reads (`canExecute`, mandate state) | `ReviveApi.call` dry-runs via `@parity/product-sdk-contracts` `.query()` — free, no signer |
+| Contract writes (`execute`, `pause`, `revoke`, …) | `Revive.call` extrinsics via `.tx()`; in-host signing through `SignerManager` **product accounts** (`host_create_transaction` — required on Paseo Next v2, which ships the `AsPgas` signed extension that PJS-path signers reject) |
+| Contract deployment | `Revive.instantiate_with_code` extrinsic with resolc-compiled PolkaVM bytecode (see ops/RUNBOOK.md §2; no SDK deploy helper yet) |
+| Receipt liveness | Statement store (`@parity/product-sdk-statement-store`): **announcements only** — `MAX_STATEMENT_SIZE` is 512 bytes and a full receipt does not fit. Daemon = local mode with a `StatementSignerWithKey`; studio = host mode in-container |
+| Receipt bodies + manifests + evidence | Bulletin via `@parity/product-sdk-cloud-storage` (`store()` builder, CIDv1 blake2b-256). In-container reads via host preimage (`fetchBytes`); standalone watchers read via their own gateway/full-node path |
+| Permanence | `MandateHub.checkpoint()` on Asset Hub, as before |
+
+### Receipt announcement — `mandate/receipt-ann/1`
+
+The statement plane carries a compact, self-contained announcement per
+receipt (~410 bytes canonical, within the 512-byte limit with headroom):
+
+```json
+{
+  "v": "mandate/receipt-ann/1",
+  "agent": "0x… session public key",
+  "seq": "u64 string",
+  "hash": "0x… blake2b256(JCS(receipt minus sig)) — the hash-chain link",
+  "prev": "0x… previous receipt hash (64 zeros for seq 1)",
+  "sig": "0x… session-key signature per §1.3"
+}
+```
+
+Announcements form the same hash chain as the receipts themselves (`hash` /
+`prev` are the receipt-chain values, so gap and fork detection work on
+announcements alone). Full receipt bodies are batched to Bulletin: every
+checkpoint interval the daemon uploads the JSONL of the covered range and
+publishes its CID; watchers join announcement → body by hash. A watcher that
+sees an announcement whose body never becomes fetchable treats it as a
+data-withholding violation and says so — the checkpoint on Hub still pins
+the operator to the announced hash.
 
 ## 2. Objects
 
@@ -78,10 +117,10 @@ Out of scope, rendered as such: semantic output quality; faithfulness of
 | # | Decision | Status |
 |---|---|---|
 | 13.1 | Alias provisioning path on Paseo People | **open** — build behind interface, `key` mode default |
-| 13.2 | Bulletin authorization mechanics | **open** — ops task, see ops/RUNBOOK.md |
-| 13.3 | Statement channel derivation inputs | **open** — record when SDK integration lands |
+| 13.2 | Bulletin authorization mechanics | **partially decided**: `CloudStorageClient.checkAuthorization()` / `estimateAuthorization()` pre-flight; `authorizePreimage()` enables fee-free unsigned stores of pre-authorized content. Remaining ops task: who grants account authorization on Paseo |
+| 13.3 | Statement channel derivation inputs | **decided by SDK surface**: `StatementStoreClient({appName})` hashes appName as topic1; per-agent routing via `topic2 = <agent pubkey hex>`; `createTopic`/`createChannel` from the pinned SDK. Receipts ride as `mandate/receipt-ann/1` announcements (512-byte statement limit — see §1a) |
 | 13.4 | TaskEscrow.claim routing | **decided**: claim accepted from the mandate's sessionKey or via `MandateHub.execute`; mandate liveness checked in-escrow |
 | 13.5 | Naming/trademark | open |
-| 13.6 | Owner-approval signature scheme in `executeWithApproval` | **decided v1**: ECDSA (secp256k1) from the owner's mapped H160 account, EIP-191 prefixed digest `keccak256(abi.encode(id, target, value, keccak256(data), nonce, deadline, address(this), block.chainid))`. sr25519-precompile path re-evaluated when Revive exposes it; would be `mandate/approval/2`. |
+| 13.6 | Owner-approval signature scheme in `executeWithApproval` | **decided v1**: ECDSA (secp256k1) from the owner's mapped H160 account, EIP-191 prefixed digest `keccak256(abi.encode(id, target, value, keccak256(data), nonce, deadline, address(this), block.chainid))`. Must be validated against pallet-revive's `ecrecover` on Paseo Next v2 before M3 (forge tests prove EVM semantics only). sr25519-precompile path re-evaluated when Revive exposes it; would be `mandate/approval/2`. |
 | 13.7 | Non-host browser login tier | open |
 | 13.8 | Bulletin vs bulletin-next instance | open |
