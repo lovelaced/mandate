@@ -13,6 +13,9 @@ export interface WalRecord {
   seq: string;
   status: "pending" | "acked";
   receipt: Record<string, unknown>;
+  /** the signed statement-plane announcement, replayed VERBATIM on recovery
+   *  (rebuilding would re-sign and defeat statement-store dedup) */
+  ann?: Record<string, unknown>;
   /** hex-encoded 32-byte salts for io commitments (encrypted upstream) */
   salts?: { input: string; output: string };
 }

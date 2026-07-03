@@ -1,10 +1,15 @@
 /**
- * Attestor (§8.5): build → WAL → sign → publish → ack.
- * The receipt for an action is published BEFORE awaiting the action's
- * finality; txHash lands later via a confirming heartbeat receipt (§5.2).
+ * Attestor (§8.5): build receipt → WAL → sign → announce → ack.
+ *
+ * The statement plane carries only the compact announcement (spec §1a,
+ * MAX_STATEMENT_SIZE = 512 bytes); full receipt bodies batch to Bulletin at
+ * checkpoint cadence (see checkpointer). The announcement for an action is
+ * published BEFORE awaiting the action's finality; txHash lands later via a
+ * confirming heartbeat receipt (§5.2).
  */
 import { randomBytes } from "node:crypto";
 import {
+  buildAnnouncement,
   commit,
   hashBody,
   signBody,
@@ -12,13 +17,15 @@ import {
   ZERO_HASH,
   type Hex32,
   type Receipt,
+  type ReceiptAnn,
 } from "@mandate/core";
 import type { KeyringPair } from "@polkadot/keyring/types";
 import { Wal } from "./wal.js";
 
-/** Transport is injected: real statement store in prod, mock in tests. */
-export interface StatementPublisher {
-  publish(receipt: Receipt): Promise<void>;
+/** Statement-plane transport, injected: real statement store in prod
+ *  (transports/statement.ts), mock in tests. */
+export interface AnnouncementPublisher {
+  announce(ann: ReceiptAnn): Promise<void>;
 }
 
 export interface ActionInput {
@@ -42,15 +49,18 @@ export interface AttestorConfig {
 export class Attestor {
   constructor(
     private readonly wal: Wal,
-    private readonly transport: StatementPublisher,
+    private readonly transport: AnnouncementPublisher,
     private readonly cfg: AttestorConfig
   ) {}
 
-  /** Republish anything the last run wrote but never got acked. */
+  /** Republish (verbatim) anything the last run wrote but never got acked. */
   async recover(): Promise<number> {
     const pending = this.wal.unacked();
     for (const rec of pending) {
-      await this.transport.publish(rec.receipt as unknown as Receipt);
+      const ann =
+        (rec.ann as ReceiptAnn | undefined) ??
+        buildAnnouncement(rec.receipt as unknown as Receipt, this.cfg.agentPair);
+      await this.transport.announce(ann);
       this.wal.ack(rec.seq);
     }
     return pending.length;
@@ -84,15 +94,17 @@ export class Attestor {
       auth: this.cfg.auth,
     };
     const receipt = signBody<Receipt>(body, this.cfg.agentPair);
+    const ann = buildAnnouncement(receipt, this.cfg.agentPair);
 
     // WAL before network — crash between the two republishes on restart.
     this.wal.append({
       seq,
       status: "pending",
       receipt: receipt as unknown as Record<string, unknown>,
+      ann: ann as unknown as Record<string, unknown>,
       salts: { input: toHex(inputSalt), output: toHex(outputSalt) },
     });
-    await this.transport.publish(receipt);
+    await this.transport.announce(ann);
     this.wal.ack(seq);
     return receipt;
   }

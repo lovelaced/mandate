@@ -36,6 +36,7 @@ export interface SchemaSet {
   receipt: object;
   checkpoint: object;
   manifest: object;
+  receiptAnn?: object;
 }
 
 export function setSchemas(schemas: SchemaSet): void {
@@ -43,6 +44,7 @@ export function setSchemas(schemas: SchemaSet): void {
     "mandate/receipt/1": ajv.compile(schemas.receipt),
     "mandate/checkpoint/1": ajv.compile(schemas.checkpoint),
     "mandate/manifest/1": ajv.compile(schemas.manifest),
+    ...(schemas.receiptAnn ? { "mandate/receipt-ann/1": ajv.compile(schemas.receiptAnn) } : {}),
   };
 }
 
@@ -60,6 +62,7 @@ function getValidators(): Record<string, ValidateFunction> {
     receipt: load("receipt.schema.json"),
     checkpoint: load("checkpoint.schema.json"),
     manifest: load("manifest.schema.json"),
+    receiptAnn: load("receipt-ann.schema.json"),
   });
   return validators!;
 }

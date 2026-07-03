@@ -7,13 +7,20 @@
  *                                        verify a receipt stream offline
  *                                        (rules 1-3 (+8); exits non-zero on
  *                                        the first violation, naming it)
+ *   watcher verify-ann --anns anns.jsonl [--bodies receipts.jsonl]
+ *                                        verify a statement-plane
+ *                                        announcement chain (spec §1a) and,
+ *                                        when bodies are supplied, join each
+ *                                        body to its announcement by hash —
+ *                                        a missing body is data withholding
  *
- * Live statement-store subscription (`--agent 0x…`) lands with the daemon's
- * transport work; the verification rules it will run are exactly these.
+ * Live statement-store subscription (`--agent 0x…`) wires next; the rules it
+ * will run are exactly these.
  */
 import { readFileSync } from "node:fs";
 import {
   canonicalize,
+  canonicalBytes,
   hashCanonical,
   blake2b256,
   hashBody,
@@ -21,9 +28,13 @@ import {
   verifyMerkleProof,
   verifyBodySig,
   verifyStream,
+  verifyAnnouncementChain,
+  bodyMatchesAnnouncement,
+  MAX_STATEMENT_SIZE,
   ready,
   type Receipt,
   type Manifest,
+  type ReceiptAnn,
 } from "@mandate/core";
 
 const args = process.argv.slice(2);
@@ -74,6 +85,15 @@ if (cmd === "vectors") {
     if (!verifyMerkleProof(t.proof.leaf, t.proof.steps, t.root)) fail(`merkle: proof n=${t.leafCount}`);
   }
   console.log("✓ merkle vectors (1/2/3/5/32 leaves, duplicate-last)");
+
+  const annVec = load("ann.json");
+  const annVerdict = verifyAnnouncementChain(annVec.anns);
+  if (!annVerdict.ok) fail(`ann: ${annVerdict.firstFailure!.detail} at seq ${annVerdict.firstFailure!.seq}`);
+  annVec.anns.forEach((a: ReceiptAnn, i: number) => {
+    if (canonicalBytes(a).length > MAX_STATEMENT_SIZE) fail(`ann #${a.seq} exceeds ${MAX_STATEMENT_SIZE}B`);
+    if (!bodyMatchesAnnouncement(chain.receipts[i], a)) fail(`ann #${a.seq} does not match its receipt body`);
+  });
+  console.log("✓ announcement vectors (chain + 512B limit + body join)");
   console.log("all golden vectors pass");
 } else if (cmd === "verify") {
   const file = flag("file") ?? fail("verify: --file <receipts.jsonl> required (live --agent mode: pending transport)");
@@ -96,7 +116,31 @@ if (cmd === "vectors") {
     fail(`FIRST VIOLATION: rule ${verdict.firstFailure!.rule} at seq ${verdict.firstFailure!.seq}: ${verdict.firstFailure!.detail}`);
   }
   console.log(`all ${receipts.length} receipts verify (offline rules)`);
+} else if (cmd === "verify-ann") {
+  const annsFile = flag("anns") ?? fail("verify-ann: --anns <anns.jsonl> required");
+  const jsonl = <T>(path: string): T[] =>
+    readFileSync(path, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+  const anns = jsonl<ReceiptAnn>(annsFile);
+
+  const verdict = verifyAnnouncementChain(anns);
+  for (const a of anns) console.log(`✓ ann seq ${a.seq}  hash ${a.hash.slice(0, 18)}…`);
+  if (!verdict.ok) fail(`ANNOUNCEMENT CHAIN: ${verdict.firstFailure!.detail} at seq ${verdict.firstFailure!.seq}`);
+
+  const bodiesFile = flag("bodies");
+  if (bodiesFile) {
+    const bodies = jsonl<Receipt>(bodiesFile);
+    const bySeq = new Map(bodies.map((r) => [r.seq, r]));
+    for (const a of anns) {
+      const body = bySeq.get(a.seq);
+      if (!body) fail(`DATA WITHHELD: announced seq ${a.seq} has no fetchable body`);
+      if (!bodyMatchesAnnouncement(body, a)) fail(`BODY MISMATCH at seq ${a.seq}: body hash != announced hash`);
+      console.log(`✓ body seq ${a.seq} joins its announcement`);
+    }
+    const bodyVerdict = verifyStream(bodies);
+    if (!bodyVerdict.ok) fail(`BODY STREAM: rule ${bodyVerdict.firstFailure!.rule} at seq ${bodyVerdict.firstFailure!.seq}`);
+  }
+  console.log(`all ${anns.length} announcements verify${bodiesFile ? " with bodies joined" : " (announcements only — supply --bodies to join)"}`);
 } else {
-  console.log("usage: watcher vectors | watcher verify --file receipts.jsonl [--manifest manifest.json]");
+  console.log("usage: watcher vectors | watcher verify --file receipts.jsonl [--manifest manifest.json] | watcher verify-ann --anns anns.jsonl [--bodies receipts.jsonl]");
   process.exit(cmd ? 1 : 0);
 }

@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "note": "announcements derived from the committed chain.json; sizes are canonical-byte lengths and must stay <= 512",
+  "anns": [
+    {
+      "v": "mandate/receipt-ann/1",
+      "agent": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+      "seq": "1",
+      "hash": "0xd473a98dea6c2939f7f123ab5a1cff433f79edee5a50170da30bc5dbcf0e756c",
+      "prev": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "sig": "0x96b3edf13a15343b6edb1ab8cd2e5dff0997ad7c3982c56bd848b1ff3ec4333d74b931540515eb1e1c8d49c4cf9d856dd6db6e0b07c85e3be6e856a8073b7c8c"
+    },
+    {
+      "v": "mandate/receipt-ann/1",
+      "agent": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+      "seq": "2",
+      "hash": "0x9e3ac61672a173419289e45e758878a1a4e43cf3bee2611a8adeb88c82a8309c",
+      "prev": "0xd473a98dea6c2939f7f123ab5a1cff433f79edee5a50170da30bc5dbcf0e756c",
+      "sig": "0x001dd723ccafca3b24048a94c2f2018725a072cbdb0d1cb6543bc082a5294c67f58b0fdd208c1a0554917b830286a4df9313b69a4d06f510ebeef76989b5a081"
+    },
+    {
+      "v": "mandate/receipt-ann/1",
+      "agent": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+      "seq": "3",
+      "hash": "0xcc77f2243d71597e470d607be80046a8123df25977cf279b8ee34d7a368453a0",
+      "prev": "0x9e3ac61672a173419289e45e758878a1a4e43cf3bee2611a8adeb88c82a8309c",
+      "sig": "0xfa26a7ae8f77c23213419246f38c6f727f6db446a447f3ddaf3ef55a1dbdd201efc6dc7bc7d7415222f377b264ffdf333111d37492f32649b396f2dbebc5bb89"
+    },
+    {
+      "v": "mandate/receipt-ann/1",
+      "agent": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+      "seq": "4",
+      "hash": "0x773668004bcaf002294d3df5889aa1e52e128b07bc64033856b11926cb23236f",
+      "prev": "0xcc77f2243d71597e470d607be80046a8123df25977cf279b8ee34d7a368453a0",
+      "sig": "0x961651fcaf1320cc0f6698ff00cfd01bc919b6d0b371ab8a18f726ec1ba3f27ce7ba174cffa36608621d8b730c3744360ae0bef655c91e2bc7f647b5b8fcc786"
+    },
+    {
+      "v": "mandate/receipt-ann/1",
+      "agent": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+      "seq": "5",
+      "hash": "0xb33c406c48e1ae5baffede727e1a13d0b0b3d29cc610bae39335b0cd257b00fd",
+      "prev": "0x773668004bcaf002294d3df5889aa1e52e128b07bc64033856b11926cb23236f",
+      "sig": "0xc49ea620783d15d032162b690142a6799229a1ca1ec19fa3949efe97741b420006066ae5897e22ba03b73541222e5edfb6eba5ef1dc239a9d182fd3b17491f86"
+    }
+  ],
+  "sizes": [
+    407,
+    407,
+    407,
+    407,
+    407
+  ]
+}

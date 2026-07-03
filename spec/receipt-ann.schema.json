@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mandate.dev/spec/receipt-ann.schema.json",
+  "title": "mandate/receipt-ann/1",
+  "description": "Compact receipt announcement carried on the statement plane (MAX_STATEMENT_SIZE = 512 bytes). hash/prev are the receipt hash-chain values, so gap and fork detection work on announcements alone.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "agent", "seq", "hash", "prev", "sig"],
+  "properties": {
+    "v": { "const": "mandate/receipt-ann/1" },
+    "agent": { "$ref": "#/$defs/pubkey" },
+    "seq": { "$ref": "#/$defs/u64" },
+    "hash": { "$ref": "#/$defs/hash32" },
+    "prev": { "$ref": "#/$defs/hash32" },
+    "sig": { "$ref": "#/$defs/sig" }
+  },
+  "$defs": {
+    "hash32": { "type": "string", "pattern": "^0x[0-9a-f]{64}$" },
+    "pubkey": { "type": "string", "pattern": "^0x[0-9a-f]{64}$" },
+    "sig": { "type": "string", "pattern": "^0x[0-9a-f]{128}$" },
+    "u64": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,19})$" }
+  }
+}
