@@ -70,6 +70,13 @@ contract MandateHub {
     mapping(uint64 => Checkpoint[]) private _checkpointHistory;
     mapping(uint64 => Dispute) public disputes;
     mapping(uint64 => address) public arbiterOf; // owner-set arbiter, v1 centralization
+    /// @notice ECDSA key that approval-band signatures recover to. Defaults to
+    ///         the owner address, which works when the owner is itself an
+    ///         ECDSA-capable account — but an sr25519 substrate owner's mapped
+    ///         H160 has no recoverable key, so the owner's app generates a
+    ///         dedicated secp256k1 approval key and registers it here
+    ///         (spec decision 13.6).
+    mapping(uint64 => address) public approvalSignerOf;
 
     bool private _entered;
 
@@ -92,6 +99,7 @@ contract MandateHub {
     event Responded(uint64 indexed disputeId, string evidenceCid, bytes32 evidenceHash);
     event Resolved(uint64 indexed disputeId, bool operatorAtFault, uint128 moved);
     event ArbiterSet(uint64 indexed id, address indexed arbiter);
+    event ApprovalSignerSet(uint64 indexed id, address indexed signer);
 
     // --------------------------------------------------------------- errors
 
@@ -172,6 +180,7 @@ contract MandateHub {
         m.epochStart = uint64(block.timestamp);
 
         arbiterOf[id] = msg.sender;
+        approvalSignerOf[id] = msg.sender;
         balanceOf[id] = msg.value;
 
         emit MandateCreated(id, msg.sender, sessionKey, manifestHash, manifestCid);
@@ -235,7 +244,7 @@ contract MandateHub {
         bytes32 intentHash = keccak256(
             abi.encode(id, target, value, keccak256(data), nonce, deadline, address(this), block.chainid)
         );
-        if (_recover(intentHash, ownerSig) != m.owner) revert BadOwnerSignature();
+        if (_recover(intentHash, ownerSig) != approvalSignerOf[id]) revert BadOwnerSignature();
 
         usedApprovalNonce[id][nonce] = true;
         emit ApprovedExecution(id, nonce, intentHash);
@@ -309,6 +318,12 @@ contract MandateHub {
         if (arbiter == address(0)) revert BadParams();
         arbiterOf[id] = arbiter;
         emit ArbiterSet(id, arbiter);
+    }
+
+    function setApprovalSigner(uint64 id, address signer) external onlyOwner(id) {
+        if (signer == address(0)) revert BadParams();
+        approvalSignerOf[id] = signer;
+        emit ApprovalSignerSet(id, signer);
     }
 
     // ------------------------------------------------------------ kill paths

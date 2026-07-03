@@ -1,0 +1,40 @@
+# Chopsticks fork of Paseo Asset Hub Next (L2 of the testing pyramid).
+# Runs the REAL runtime WASM — pallet-revive semantics (instantiate_with_code,
+# ecrecover, weights, events) are authoritative here, unlike forge's EVM.
+#
+#   npx @acala-network/chopsticks --config testing/chopsticks/paseo-asset-hub-next.yml
+#
+# mock-signature-host lets tests sign with dev keys without valid signatures,
+# so no real accounts or faucets are involved.
+endpoint: wss://paseo-asset-hub-next-rpc.polkadot.io
+port: 8000
+mock-signature-host: true
+runtime-log-level: 1
+# The Next runtime ships six custom signed extensions polkadot-js (inside
+# chopsticks) doesn't know; without these defs PJS misparses every extrinsic
+# ("findMetaCall: Unable to find Call with index …"). All are Option/bool
+# marker extensions — our transactions always encode None/false, so loose
+# inner types are fine for decoding.
+registered-types:
+  typesBundle:
+    spec:
+      next-asset-hub-paseo:
+        signedExtensions:
+          AuthorizeValueTransfer: { extrinsic: { authorizeValueTransfer: "Option<H256>" }, payload: {} }
+          AuthorizeCall: { extrinsic: {}, payload: {} }
+          AsPgas: { extrinsic: { asPgas: "Option<u8>" }, payload: {} }
+          AsRingAlias: { extrinsic: { asRingAlias: "Option<u8>" }, payload: {} }
+          AsDotnsGateway: { extrinsic: { asDotnsGateway: "Option<u8>" }, payload: {} }
+          RestrictOrigins: { extrinsic: { restrictOrigins: "bool" }, payload: {} }
+          EthSetOrigin: { extrinsic: {}, payload: {} }
+import-storage:
+  System:
+    Account:
+      - - - 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY # Alice (owner)
+        - providers: 1
+          data:
+            free: "1000000000000000000" # 1M PAS
+      - - - 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty # Bob (session key)
+        - providers: 1
+          data:
+            free: "1000000000000000000"

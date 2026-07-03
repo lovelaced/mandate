@@ -229,6 +229,30 @@ contract MandateHubTest is Test {
         hub.setCaps(id, 10 ether, 1 ether, 11 ether, false, EPOCH_LEN); // approval > epoch
     }
 
+    function test_approvalSigner_rotation() public {
+        // A dedicated approval key (the sr25519-owner case: the app registers
+        // a secp256k1 key because the owner's mapped H160 has no ECDSA key).
+        uint256 appKeyPk = 0xB0B0B0;
+        address appKey = vm.addr(appKeyPk);
+        vm.prank(owner);
+        hub.setApprovalSigner(id, appKey);
+
+        // old owner-key signature no longer recovers to the approval signer
+        (bytes memory staleSig,) = _signApproval(id, address(sink), 5 ether, "", 7, uint64(block.timestamp + 10 minutes));
+        vm.prank(sessionKey);
+        vm.expectRevert(MandateHub.BadOwnerSignature.selector);
+        hub.executeWithApproval(id, address(sink), 5 ether, "", 7, uint64(block.timestamp + 10 minutes), staleSig);
+
+        // signature from the registered approval key succeeds
+        bytes32 intentHash = keccak256(
+            abi.encode(id, address(sink), uint128(5 ether), keccak256(bytes("")), uint64(7), uint64(block.timestamp + 10 minutes), address(hub), block.chainid)
+        );
+        bytes32 digest = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", intentHash));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(appKeyPk, digest);
+        vm.prank(sessionKey);
+        hub.executeWithApproval(id, address(sink), 5 ether, "", 7, uint64(block.timestamp + 10 minutes), abi.encodePacked(r, s, v));
+    }
+
     function test_setCaps_ownerOnly() public {
         vm.prank(sessionKey);
         vm.expectRevert(MandateHub.NotOwner.selector);

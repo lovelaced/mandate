@@ -7,13 +7,17 @@
     "packages/*",
     "watcher-cli",
     "daemon",
-    "studio"
+    "studio",
+    "testing"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "gen-vectors": "npm run gen-vectors -w @mandate/core",
-    "vectors": "node watcher-cli/dist/index.js vectors"
+    "vectors": "node watcher-cli/dist/index.js vectors",
+    "build:pvm": "cd contracts && rm -rf out-pvm && npx --yes @parity/resolc@1.3.0 --bin --abi -o out-pvm src/MandateHub.sol src/TaskEscrow.sol",
+    "chopsticks": "npx @acala-network/chopsticks@latest --config testing/chopsticks/paseo-asset-hub-next.yml",
+    "e2e:revive": "node testing/dist/revive-e2e.js"
   },
   "engines": {
     "node": ">=22"

@@ -1,0 +1,67 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request: { branches: [main] }
+
+jobs:
+  unit-and-vectors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: node watcher-cli/dist/index.js vectors
+
+  forge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: cd contracts && forge install foundry-rs/forge-std --no-commit || true
+      - run: cd contracts && forge test -vv
+
+  key-hygiene:
+    # No key-shaped string may appear in any committed artifact — the manifest
+    # is public by design, so this guard is part of the product's promise.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          ! grep -rInE "sk-ant-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{20,}|Bearer [A-Za-z0-9._-]{16,}" \
+            --exclude-dir=node_modules --exclude-dir=.git --exclude=ci.yml . \
+            || (echo "key-shaped string found in committed artifact" && exit 1)
+
+  studio-size:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm }
+      - run: npm ci
+      - run: npm run build -w @mandate/core && npm run build -w @mandate/studio
+      - run: |
+          SIZE_KB=$(du -sk studio/dist | cut -f1)
+          echo "studio dist: ${SIZE_KB} KiB (budget 16384, warn 12288)"
+          [ "$SIZE_KB" -le 16384 ] || (echo "FAIL: dist exceeds 16 MiB (§9.8)" && exit 1)
+          [ "$SIZE_KB" -le 12288 ] || echo "::warning::studio dist exceeds 12 MiB — trim before it fails"
+
+  revive-e2e:
+    # L2: real Asset Hub Next runtime via chopsticks fork. Needs network
+    # access to fork the live chain; failures here are signal, but the job is
+    # not required so testnet outages don't block merges.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm }
+      - run: npm ci
+      - run: npm run build -w @mandate/core -w @mandate/testing
+      - run: npm run build:pvm
+      - run: |
+          npx @acala-network/chopsticks@latest --config testing/chopsticks/paseo-asset-hub-next.yml &
+          for i in $(seq 1 60); do nc -z localhost 8000 && break; sleep 2; done
+          npm run e2e:revive -w @mandate/testing

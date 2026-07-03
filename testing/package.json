@@ -1,0 +1,20 @@
+{
+  "name": "@mandate/testing",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "e2e:revive": "node dist/revive-e2e.js"
+  },
+  "dependencies": {
+    "@polkadot/keyring": "13.5.7",
+    "@polkadot/util-crypto": "13.5.7",
+    "polkadot-api": "^2.1.7",
+    "viem": "^2.46.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "5.9.3"
+  }
+}

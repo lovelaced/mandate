@@ -1,0 +1,41 @@
+# L3 of the testing pyramid: full multi-node network for end-to-end runs the
+# chopsticks fork cannot cover — statement-store gossip (People) and Bulletin
+# transaction storage need real nodes, not a forked runtime.
+#
+#   zombienet -p native spawn testing/zombienet/network.toml
+#
+# STATUS: skeleton. Blockers, tracked in docs/ROADMAP.md:
+#   - polkadot + polkadot-parachain binaries pinned to versions whose
+#     asset-hub runtime ships pallet-revive (Paseo Next v2 equivalent)
+#   - a statement-store-enabled node for the People role
+#   - the bulletin-chain node binary (paritytech/polkadot-bulletin-chain)
+# Until those are pinned, L2 (chopsticks) covers contracts and L4 (live
+# Paseo, daemon/dist/src/live/roundtrip.js) covers statements + Bulletin.
+
+[settings]
+timeout = 600
+
+[relaychain]
+default_command = "polkadot"
+chain = "paseo-local"
+
+  [[relaychain.nodes]]
+  name = "alice"
+  validator = true
+
+  [[relaychain.nodes]]
+  name = "bob"
+  validator = true
+
+[[parachains]]
+id = 1500
+chain = "asset-hub-paseo-local"
+
+  [parachains.collator]
+  name = "asset-hub-collator"
+  command = "polkadot-parachain"
+
+# [[parachains]]  # People (statement store) — enable when binary pinned
+# id = 1502
+# [[parachains]]  # Bulletin — enable when binary pinned
+# id = 1501
