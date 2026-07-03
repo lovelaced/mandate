@@ -1,0 +1,59 @@
+# Roadmap — what's built, what's left
+
+Updated 2026-07-03. Milestone numbers refer to the implementation plan (§10).
+
+## Built and verified
+
+| Layer | What exists | Proof |
+|---|---|---|
+| Protocol spec | `spec/PROTOCOL.md` (normative), 4 JSON schemas, golden vectors (JCS/hash/chain/Merkle/manifest/announcements), decisions record incl. the 512-byte statement finding and the no-ETH-RPC transport mapping | `watcher vectors` |
+| Core library | JCS (RFC 8785), blake2b-256, duplicate-last Merkle, sr25519 sign/verify, receipt + announcement builders, watcher rules 1–3/7/8 | 15 tests incl. adversarial |
+| Contracts | `MandateHub` (3 bands in-contract, single-use ECDSA approvals, epoch caps + rollover, 4 kill paths, monotonic checkpoints, bond/challenge/dispute), `TaskEscrow` (claim-via-mandate, receipt-bound payout, dispute) | 41 forge tests + fuzz |
+| Daemon core | fsync'd WAL (seq from log), attestor (announce-before-finality, verbatim replay), checkpointer cadence, statement transport (local mode), Bulletin batch writer | 5 chaos-drill tests |
+| Watcher | vectors + offline verify + verify-ann with DATA WITHHELD detection | smoke-tested both directions |
+| Studio | scaffold: hash routing, 3-way host detection (dotli tier), glass box with live client-side rule rows, transparency console drawer, wizard/console shells, lazy Hub client (ReviveApi dry-runs) | builds 596 KB public / 6.7 MB with chain client |
+| Live round-trip | `daemon/dist/src/live/roundtrip.js` — QR pairing, phone-approved allowances, statement publish/subscribe, Bulletin store+verify | dry-run to QR verified; **awaiting a phone-in-hand run** |
+
+## Left to build
+
+### M1-on-chain — deploy + first live agent loop
+1. **Run the live round-trip** (blocked on operator with the Polkadot app): record statement acceptance, Bulletin CID, and the actual allowance mechanics in RUNBOOK §4–5 + VERSIONS.md.
+2. **resolc pipeline**: compile `MandateHub`/`TaskEscrow` to PolkaVM, write `ops/deploy-contracts.ts` (`Revive.instantiate_with_code` via PAPI), record addresses + specVersion.
+3. **On-chain semantics validation**: `ecrecover` for `executeWithApproval` on pallet-revive (spec decision 13.6), event decoding via ReviveApi, `canExecute` dry-run from the daemon.
+4. **Daemon main loop**: policy gate (mandate mirror + `canExecute` + dry-run) → executor (`.tx()` product-account signing) → attestor. Watchdog: subscribe mandate state, halt-on-revoke within a block.
+5. **Kill-path demo**: all four stop mechanisms on camera.
+
+### M2 — constitution
+6. Manifest build/sign in the daemon; Bulletin upload + `manifestHash` bound in `createMandate`; startup refusal on hash mismatch (negative test on camera).
+7. Weights hashing (`ops/hash-weights.sh`) for local-pinned mode.
+
+### M3 — glass box goes live + the brain
+8. **Planner + inference providers**: the `InferenceProvider` interface and three adapters — `anthropic` (Messages API, always `closed-api`), `openai-compatible` (hosted or self-hosted; mode by endpoint class), `local-pinned` (weights-hash assertion at startup). Key hygiene: env-only + CI grep-guard (`sk-ant-`, `sk-`, `Bearer `). Daemon-local inference budget with halt receipt.
+9. **Approvals round-trip**: `mandate/approval-request/1` / `approval/1` statements + host push notification; in-browser approvals inbox in the console; `executeWithApproval` wiring; single-use nonce demo.
+10. **Studio live feeds**: statement subscription (host mode) for announcements, Bulletin body fetch + join by hash, checkpoint-inclusion rendering (rule 7 pending→pass), mandate panel off Hub events; agent index from chain instead of fixture.
+11. **watcher-cli live mode** (`--agent 0x…`): subscribe announcements, fetch bodies, run all rules; the stranger-runs-it acceptance test.
+12. Adversarial drills recorded (suppress/tamper/crash/replay/wrong-tx).
+
+### M4 — agent commerce
+13. Negotiation messages (`mandate/negotiation/1`, 512-byte-aware), second owner/personhood, escrow flow zero-keystroke demo, dispute drill.
+14. Personhood aliases: resolve provisioning on Paseo People (decision 13.1); key-mode downgrade already renders.
+
+### M5 — strangers ship agents
+15. Wizard end-to-end (templates, band slider writing `setCaps`, manifest publish, `createMandate`, env-file download with canary key test in CI).
+16. `npx mandated up` packaging; `npx @mandate/watcher` publish.
+17. Studio published to Bulletin via `ops/publish-studio.sh` (bulletin-deploy, env `paseo-next-v2`), dotNS name registered, renewal cron, reproducible-build check, self-inspection demo beat.
+18. The 15-minute two-strangers test, recorded.
+
+### Cross-cutting debts
+- CI pipeline (vectors on all impls, key-grep guard, dist size gate).
+- WAL encryption at rest (xchacha) + salt store; currently plaintext.
+- Statement TTL/quota handling + `MAX_USER_TOTAL` budgeting for announcement volume.
+- Bulletin retention renewal job for receipt batches (bodies expire ~2 weeks; checkpoints keep them accountable, but availability is a service).
+- License decision; naming/trademark pass (decision 13.5).
+- Threat model doc (`docs/THREAT_MODEL.md`) publishing §12 verbatim.
+
+## Known risks / open questions
+- **Allowance mechanics on Paseo Next** — who grants statement-store/Bulletin allowances and their quotas; the live round-trip answers this empirically.
+- **ecrecover on pallet-revive** — if unavailable, the approval scheme falls back to a precompile decision (`mandate/approval/2`).
+- **Statement announcement volume** vs per-account quotas — may need channel last-write-wins for heartbeats and announcements only for consequential actions.
+- **SDK churn** — everything pinned in `spec/VERSIONS.md`; upgrades are deliberate PRs that re-run vectors.
