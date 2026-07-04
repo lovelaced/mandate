@@ -196,7 +196,7 @@ export function LandingPage() {
               </p>
               <div className="cta-row">
                 <a className="btn primary" href="#/create">Create an agent</a>
-                <a className="btn ghost" href="#/agents">Browse the registry</a>
+                <a className="btn ghost" href="#/docs">See how it works</a>
               </div>
             </div>
             {totals && (
@@ -322,7 +322,7 @@ export function LandingPage() {
             <span>Built on Polkadot · Paseo testnet</span>
             <a href="#/agents">Registry</a>
             <a href="#/audit">Audit a record</a>
-            <a href="#/docs">Docs</a>
+            <a href="#/docs">Guide</a>
           </div>
         </div>
         <div className="giant" aria-hidden="true">MANDATE</div>

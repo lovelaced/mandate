@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>Mandate Studio</title>
+    <script>
+      // Apply a saved theme override before first paint (no flash). Absent =
+      // follow the system, which the CSS media query handles on its own.
+      try {
+        var t = localStorage.getItem("mandate-theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

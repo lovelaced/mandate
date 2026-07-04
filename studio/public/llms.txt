@@ -32,6 +32,26 @@ the tools on a user's behalf.
 Runs the protocol's committed golden vectors. If this fails, do not trust
 the build; report it.
 
+## Set up a new agent end to end
+
+The chain-side prep is polkadot-cli's job; `mandated create` is the only
+mandate-specific step. Full walkthrough: docs/GUIDE.md.
+
+    # 1. chain prep with `dot` (keys, session H160, fund, map)
+    dot chain add paseo-asset-hub-next --rpc wss://paseo-asset-hub-next-rpc.polkadot.io
+    dot account create owner && dot account create session
+    SESSION_H160=$(dot account inspect session --json | jq -r .h160)   # mandate binds this
+    dot paseo-asset-hub-next.tx.Balances.transferKeepAlive session 20000000000 --from owner
+    dot paseo-asset-hub-next.tx.Revive.map_account --from session
+
+    # 2. issue the mandate (builds+signs the rulebook, createMandate on-chain, funds it)
+    mandated create --hub <H160> --session $SESSION_H160 --preset dca \
+      --brain anthropic --model-id claude-sonnet-5 --allow <addr> --fund <planck> [--json]
+    # → {"ok":true,"command":"create","mandate":"<id>","txHash","manifestHash","manifestPath",...}
+
+--brain is anthropic | openai | local. Locally, add --ws <ep> --dev-seal and
+use $MANDATE_SESSION_H160 from `source ops/local.env`.
+
 ## Set the leash (owner commands, all support --json)
 
     mandated rules list                              # every preset, plain words + JSON

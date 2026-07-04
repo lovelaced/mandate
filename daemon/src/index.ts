@@ -11,10 +11,14 @@
 import { Keyring } from "@polkadot/keyring";
 import { cryptoWaitReady } from "@polkadot/util-crypto";
 import type { Hex } from "viem";
+import { hashBody } from "@mandate/core";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { up } from "./up.js";
 import { createHubClient } from "./executor/hub.js";
 import { PRESETS, sentence, fmt } from "./cli/presets.js";
-import { RECIPES, renderRecipe } from "./cli/playbook.js";
+import { RECIPES, renderRecipe, renderPreamble, PREAMBLE } from "./cli/playbook.js";
+import { buildManifest, type BrainKind } from "./cli/manifest.js";
 
 const HELP = `mandated — run an AI agent on a leash it cannot break
 
@@ -22,6 +26,9 @@ USAGE
   mandated <command> [options]
 
 COMMANDS
+  create    Issue a mandate: build+sign the rulebook, createMandate on-chain
+              mandated create --hub <H160> --session <H160> --preset dca \\
+                --brain local --model-id llama-3.3-70b --fund 30000000000000
   up        Run the agent loop (watchdog → gate → execute → receipt)
   rules     Set the leash. One word for the common cases:
               mandated rules preset dca --mandate 1 [--allow <addr>]...
@@ -96,7 +103,65 @@ async function ownerHub() {
   );
 }
 
-if (cmd === "up") {
+if (cmd === "create") {
+  await cryptoWaitReady();
+  const suri = flag("suri", process.env.MANDATE_OWNER_SURI ?? "//Alice");
+  const owner = new Keyring({ type: "sr25519" }).addFromUri(suri);
+  const ownerPubkey = ("0x" + Buffer.from(owner.publicKey).toString("hex")) as Hex;
+  const presetName = flag("preset");
+  const p = PRESETS[presetName];
+  if (!p) usage(`unknown preset "${presetName}" — try: ${Object.keys(PRESETS).join(", ")}`);
+  const brain = flag("brain", "local") as BrainKind;
+  if (!["anthropic", "openai", "local"].includes(brain)) usage(`--brain must be anthropic | openai | local`);
+  const session = flag("session") as Hex;
+  if (!/^0x[0-9a-fA-F]{40}$/.test(session)) usage(`--session must be the session key's H160 (0x + 40 hex) — get it from: dot account inspect <session> --json`);
+  const recordDir = flag("record", "./record");
+
+  // 1. build + sign the rulebook, write it locally
+  const manifest = buildManifest(
+    {
+      agentName: flag("name", `${presetName}-agent`),
+      preset: p,
+      brain,
+      modelId: flag("model-id", brain === "local" ? "llama-3.3-70b-instruct-q4_K_M" : brain === "anthropic" ? "claude-sonnet-5" : "gpt-4o"),
+      ownerPubkeyHex: ownerPubkey,
+    },
+    owner
+  );
+  mkdirSync(recordDir, { recursive: true });
+  const manifestPath = join(recordDir, "manifest.json");
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+  const manifestHash = hashBody(manifest);
+
+  // 2. createMandate on-chain, binding the rulebook hash
+  const hub = await ownerHub();
+  const nowSec = BigInt(Math.floor(Date.now() / 1000));
+  const { id, txHash } = await hub.createMandate({
+    guardian: "0x0000000000000000000000000000000000000000",
+    sessionKey: session,
+    manifestHash,
+    manifestCid: flag("manifest-cid", "local/manifest.json"),
+    expiry: nowSec + BigInt(p.expiryDays) * 86_400n,
+    heartbeatEvery: p.heartbeatSec,
+    epochLen: p.epochLenSec,
+    capPerEpoch: p.dailyCap,
+    autoCapPerAction: p.autoPerAction,
+    approvalCapPerAction: p.askUnder,
+    approveUnknownTargets: false,
+    fund: BigInt(flag("fund", "0")),
+  });
+  const allowed = flagAll("allow");
+  for (const a of allowed) await hub.setAllowlist(id, a as Hex, true);
+  hub.destroy();
+
+  emit({ ok: true, command: "create", mandate: String(id), txHash, session, manifestHash, manifestPath, allowed, preset: p.name, sentence: sentence(p) });
+  say(`mandate #${id} created — rulebook signed and bound on-chain (${manifestPath})`);
+  say(`  session key ${session}`);
+  if (allowed.length) say(`  allowed: ${allowed.join(", ")}`);
+  say(`\n  ${sentence(p)}\n\nThat sentence is now enforced by the chain.`);
+  say(`\nNext:  mandated up --hub ${flag("hub")} --mandate ${id} --manifest ${manifestPath} --target <addr> --value <planck>`);
+  process.exit(0);
+} else if (cmd === "up") {
   await up({
     ws: flag("ws", "wss://paseo-asset-hub-next-rpc.polkadot.io"),
     hub: flag("hub") as Hex,
@@ -205,9 +270,10 @@ if (cmd === "up") {
     console.error(`mandated: unknown recipe — try: ${RECIPES.map((r) => r.id).join(", ")}`);
     process.exit(2);
   }
-  emit({ ok: true, command: "playbook", recipes: pick });
+  emit({ ok: true, command: "playbook", preamble: PREAMBLE, recipes: pick });
   if (!json) {
     say("What people run agents for. `dot` handles general chain work; mandated handles the leash.\n");
+    if (pick.length > 1) say(renderPreamble() + "\n");
     for (const r of pick) say(renderRecipe(r) + "\n");
   }
   process.exit(0);

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { detectHostEnvironment, tierLabel } from "./lib/host/detect";
 import { log } from "./lib/telemetry";
 import { TransparencyConsole } from "./components/TransparencyConsole";
+import { ThemeToggle } from "./components/ThemeToggle";
 import { LandingPage } from "./pages/Landing";
 import { RegistryPage } from "./pages/Index";
 import { AgentPage } from "./pages/Agent";
@@ -46,7 +47,7 @@ export function App() {
   else if (path.startsWith("/agents")) page = <RegistryPage />;
   else if (path.startsWith("/create")) page = <WizardPage />;
   else if (path.startsWith("/console")) page = <ConsolePage env={env} />;
-  else if (path.startsWith("/docs")) page = <DocsPage />;
+  else if (path.startsWith("/docs") || path.startsWith("/guide")) page = <DocsPage />;
   else page = <LandingPage />;
 
   const active = (prefix: string) => (route.startsWith(prefix) ? "active" : "");
@@ -63,9 +64,10 @@ export function App() {
             <a className={active("/audit")} href="#/audit">Audit</a>
             <a className={active("/create")} href="#/create">Create</a>
             <a className={active("/console")} href="#/console">Console</a>
-            <a className={active("/docs")} href="#/docs">Docs</a>
+            <a className={active("/docs") || active("/guide")} href="#/docs">Guide</a>
           </nav>
           <span className="tier">{tierLabel(env)}</span>
+          <ThemeToggle />
         </div>
       </header>
       <main>{page}</main>

@@ -1,153 +1,326 @@
 /**
- * Docs (#/docs): get started in minutes, the CLI reference, and an
- * agent-first section — the same instructions, written to be read by an
- * AI assistant driving the tools. /llms.txt ships in the site root.
+ * Guide (#/docs, alias #/guide): the on-site version of docs/GUIDE.md — how to
+ * set one up in minutes, what an AI agent can do wielding `dot` + `mandated`
+ * together, the recipes, how to operate and verify, and the CLI reference.
+ * The agent-first section mirrors /llms.txt, which ships in the site root.
  */
 
+import type { ReactNode } from "react";
+
 function Cmd({ children }: { children: string }) {
+  return <pre className="cmdblock"><code>{children}</code></pre>;
+}
+
+/** One "in the hands of an agent" scene: a plain-English ask, the commands the
+ *  assistant actually runs, and what lands on-chain. */
+function Cast({ ask, cmd, out }: { ask: string; cmd: string; out: ReactNode }) {
   return (
-    <pre className="cmdblock"><code>{children}</code></pre>
+    <div className="cast">
+      <span className="cast-who">You tell your AI assistant</span>
+      <p className="cast-ask">“{ask}”</p>
+      <p className="cast-run">It reaches for the two CLIs and runs:</p>
+      <Cmd>{cmd}</Cmd>
+      <p className="cast-out">{out}</p>
+    </div>
   );
 }
 
 export function DocsPage() {
   return (
-    <div className="container page" style={{ maxWidth: "52rem" }}>
-      <h1>Get started</h1>
-      <p className="lede">
-        Three paths, shortest first: check up on an agent (one minute, nothing to trust),
-        run the daemon, or build against the protocol. Every claim here comes with the command
-        that proves it.
-      </p>
-
-      <section className="docsec">
-        <h2>1 · Audit an agent — one minute, zero trust</h2>
-        <p>
-          The watcher re-runs every check on your own computer. It has no network access, no
-          telemetry, and no configuration. If this website lied to you, the watcher would say so.
-        </p>
-        <Cmd>{`# self-test: prove this build implements the protocol correctly
-npx @mandate/watcher vectors
-
-# verify a downloaded record end to end
-npx @mandate/watcher verify --file receipts.jsonl --manifest manifest.json`}</Cmd>
-        <p>
-          Exit code <code>0</code> means everything verifies; <code>1</code> means a check failed
-          and the first failure is named. That's the whole contract.
-        </p>
+    <div>
+      {/* ---------------------------------------------------------------- hero */}
+      <section className="guide-hero">
+        <div className="container" style={{ maxWidth: "72rem" }}>
+          <h1>
+            Two tools. One on-chain leash. An agent you can actually{" "}
+            <span className="accent">let loose.</span>
+          </h1>
+          <p className="lede">
+            Setting up an autonomous agent that spends real money is two command-line tools working
+            together — five minutes, start to finish. <code>dot</code> moves the funds;{" "}
+            <code>mandated</code> bounds them; the blockchain enforces the limits so you don't have
+            to trust the agent, the vendor, or us.
+          </p>
+          <div className="twotools">
+            <div className="tool">
+              <div className="toolname"><b>dot</b> · polkadot-cli</div>
+              <div className="toolrole">The chain</div>
+              <p>Keys, funding, mapping, balances, transfers, storage, events, XCM, governance — everything on-chain that isn't the leash.</p>
+            </div>
+            <div className="tool">
+              <div className="toolname">mandated</div>
+              <div className="toolrole">The leash</div>
+              <p>Issue a mandate, set the spending bands, run the agent, hit the kill switch, and produce a receipt for every move it makes.</p>
+            </div>
+          </div>
+          <div className="cta-row" style={{ marginTop: "1.6rem" }}>
+            <a className="btn primary" href="#/create">Create an agent</a>
+            <a className="btn ghost" href="#/agents">Browse live agents</a>
+          </div>
+        </div>
       </section>
 
-      <section className="docsec">
-        <h2>2 · Set the leash in one word</h2>
-        <p>
-          The hardest part — deciding the rules — is a single command. Each preset prints the
-          exact sentence it just made true, and the chain enforces exactly that.
-        </p>
-        <Cmd>{`mandated rules list                      # see every preset in plain words
-mandated rules preset bill-pay --mandate 1 --allow <recipient>
-mandated rules set --mandate 1 --auto 0.5 --ask-under 20 --daily 25`}</Cmd>
-        <p>
-          Presets cover the common cases: <code>pocket-money</code>, <code>dca</code>,{" "}
-          <code>bill-pay</code>, <code>task-worker</code>, <code>sentinel</code>. Then run it:
-        </p>
-        <Cmd>{`mandated up --mandate 1 --target <recipient> --value 4000000000`}</Cmd>
-        <p>
-          Your Claude or OpenAI key goes in an environment variable on the machine that runs the
-          agent — never on any chain, in any receipt, or in any log:
-        </p>
-        <Cmd>{`export MANDATE_ANTHROPIC_KEY=sk-ant-...   # or
-export MANDATE_OPENAI_KEY=sk-...
-export MANDATE_OPENAI_BASE_URL=https://api.openai.com/v1  # or your own server`}</Cmd>
+      {/* ------------------------------------------- in the hands of an agent */}
+      <section className="section band">
+        <div className="container" style={{ maxWidth: "72rem" }}>
+          <h2>Put it in the hands of an agent</h2>
+          <p className="section-lede">
+            Both CLIs speak fluent JSON and are built to be driven by an AI assistant. Hand them to
+            one and a sentence becomes a live, hard-capped, fully-auditable financial agent — the
+            power isn't that the AI can do <b>more</b>, it's that you can safely let it, because
+            the leash is on the chain and not in a prompt.
+          </p>
+          <Cast
+            ask="Set up an agent that buys 1 PAS of DOT every day, never more than 10 a week, and stop it if I go quiet for two days."
+            cmd={`dot account create session
+SESSION_H160=$(dot account inspect session --json | jq -r .h160)
+dot paseo-asset-hub-next.tx.Balances.transferKeepAlive session 20000000000 --from owner
+dot paseo-asset-hub-next.tx.Revive.map_account --from session
+
+mandated create --hub $HUB --session $SESSION_H160 --preset dca \\
+  --allow <dot-venue> --fund 500000000000 --json
+mandated up --hub $HUB --mandate 7 --target <dot-venue> --value 10000000000 --interval 86400000`}
+            out={<>→ <b>mandate #7 is live.</b> The 10-a-week ceiling and the two-day dead-man's switch are enforced by the contract — the agent physically cannot exceed them, and every daily buy leaves a receipt anyone can verify.</>}
+          />
+          <Cast
+            ask="Is agent #7 behaving? Show me what it's spent, and pause it while I look."
+            cmd={`mandated status --hub $HUB --mandate 7 --json
+dot paseo-asset-hub-next.query.System.Account session          # raw on-chain balance
+node watcher-cli/dist/index.js verify --file record/receipts.jsonl --json
+mandated pause --hub $HUB --mandate 7`}
+            out={<>→ The assistant reads the mandate's standing, cross-checks the balance on-chain, re-verifies the whole receipt chain locally, and freezes the agent in one block — all without a key that could do anything <b>beyond</b> what you allowed.</>}
+          />
+        </div>
       </section>
 
-      <section className="docsec">
-        <h2>3 · What people actually do with it</h2>
-        <p>
-          <code>mandated playbook</code> lists ready recipes with the commands to run them — both
-          crypto (scheduled buys, allowances, earning from escrowed tasks) and everyday (notarize a
-          document, run a dead-man's-switch status page, watch a shared wallet). General chain work
-          — balances, staking, transfers, governance, cross-chain — is the job of{" "}
-          <a href="https://github.com/paritytech/polkadot-sdk" rel="noreferrer"><code>polkadot-cli</code></a>{" "}
-          (<code>dot</code>); Mandate does the leash, not the chain.
-        </p>
-        <Cmd>{`mandated playbook           # all recipes
-mandated playbook dca       # one recipe, with its commands`}</Cmd>
+      {/* ---------------------------------------------------- set one up */}
+      <section className="section">
+        <div className="container" style={{ maxWidth: "60rem" }}>
+          <h2>Set one up in five minutes</h2>
+          <p className="section-lede">
+            The chain-side prep is <code>dot</code>'s job; the last step is the only mandate-specific
+            command. Do it once, then reuse it for every agent.
+          </p>
+          <div className="steps">
+            <div className="step">
+              <div className="step-head"><span className="step-num" /><h3>Teach <code>dot</code> about the chain</h3></div>
+              <p>Mandate runs on Paseo Next v2 — a different endpoint from the built-in v1 Asset Hub. Add it once.</p>
+              <Cmd>{`dot chain add paseo-asset-hub-next --rpc wss://paseo-asset-hub-next-rpc.polkadot.io`}</Cmd>
+            </div>
+            <div className="step">
+              <div className="step-head"><span className="step-num" /><h3>Two keys — cold owner, hot session</h3></div>
+              <p>
+                The <b>owner</b> key holds all authority (issue, pause, revoke) — keep it on your
+                phone. The <b>session</b> key lives on the daemon box and has <b>no</b> power of
+                its own. The mandate binds the session key by its pallet-revive H160:
+              </p>
+              <Cmd>{`dot account create owner && dot account create session
+SESSION_H160=$(dot account inspect session --json | jq -r .h160)`}</Cmd>
+            </div>
+            <div className="step">
+              <div className="step-head"><span className="step-num" /><h3>Fund and map</h3></div>
+              <p>
+                Get PAS from the <a href="https://faucet.polkadot.io" rel="noreferrer">faucet</a> (Paseo → Asset Hub Next),
+                give the session key a little gas, and map both keys into pallet-revive:
+              </p>
+              <Cmd>{`dot paseo-asset-hub-next.tx.Balances.transferKeepAlive session 20000000000 --from owner
+dot paseo-asset-hub-next.tx.Revive.map_account --from owner
+dot paseo-asset-hub-next.tx.Revive.map_account --from session`}</Cmd>
+            </div>
+            <div className="step">
+              <div className="step-head"><span className="step-num" /><h3>Bring a brain — env only</h3></div>
+              <p>The API key enters through an environment variable and appears in no manifest, chain, receipt, or log.</p>
+              <Cmd>{`export MANDATE_ANTHROPIC_KEY=sk-ant-...       # or MANDATE_OPENAI_KEY (+ _BASE_URL), or local weights
+export MANDATE_OWNER_SURI="<owner mnemonic>"  # tells mandated who owns the mandate`}</Cmd>
+            </div>
+            <div className="step">
+              <div className="step-head"><span className="step-num" /><h3>Issue the mandate — one command</h3></div>
+              <p>
+                Builds the rulebook, signs it with your owner key, binds its hash on-chain, funds the
+                mandate. The leash comes from a named preset — <code>mandated rules list</code> shows
+                the exact sentence each one enforces.
+              </p>
+              <Cmd>{`mandated create --hub <HUB> --session $SESSION_H160 --preset dca \\
+  --brain anthropic --model-id claude-sonnet-5 --allow <venue> --fund 500000000000
+# → mandate #7 created — "…up to 1.00 per payment on its own… expires in 90 days." Enforced by the chain.`}</Cmd>
+            </div>
+            <div className="step">
+              <div className="step-head"><span className="step-num" /><h3>Run it</h3></div>
+              <p>The daemon loops: check it's live → ask the contract if this exact move is allowed → execute → write a signed, chained receipt. <code>--max-actions N</code> for a test run.</p>
+              <Cmd>{`mandated up --hub <HUB> --mandate 7 --target <venue> --value 10000000000 --interval 86400000`}</Cmd>
+            </div>
+          </div>
+          <p style={{ color: "var(--ink-3)", fontSize: "0.85rem" }}>
+            Want to rehearse with zero risk? <code>npm run local</code> stands up a private fork of
+            the real runtime — the exact same commands, plus <code>--dev-seal</code>, no faucet.
+          </p>
+        </div>
       </section>
 
-      <section className="docsec">
-        <h2>4 · CLI reference</h2>
-        <table className="cli-ref">
-          <thead>
-            <tr><th>Command</th><th>What it does</th></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><code>mandated up --mandate &lt;id&gt;</code></td>
-              <td>Run the agent: watchdog → policy gate → execute → receipt. Refuses anything the mandate forbids; halts the moment you revoke.</td>
-            </tr>
-            <tr>
-              <td><code>mandated rules preset &lt;name&gt; --mandate &lt;id&gt;</code></td>
-              <td>Set the leash from a named preset (owner). Prints the enforced sentence. <code>--allow &lt;addr&gt;</code> adds recipients.</td>
-            </tr>
-            <tr>
-              <td><code>mandated rules set --auto --ask-under --daily</code></td>
-              <td>Set the three spending bands by hand, in plain decimals.</td>
-            </tr>
-            <tr>
-              <td><code>mandated status --mandate &lt;id&gt;</code></td>
-              <td>Is it alive, and what may it do right now?</td>
-            </tr>
-            <tr>
-              <td><code>mandated pause / unpause / heartbeat / revoke</code></td>
-              <td>The kill switches (owner). <code>revoke</code> needs <code>--yes</code>; it's permanent and sweeps funds home.</td>
-            </tr>
-            <tr>
-              <td><code>mandated playbook [recipe]</code></td>
-              <td>Common things people run agents for, with the exact commands.</td>
-            </tr>
-            <tr>
-              <td><code>watcher verify --file r.jsonl [--manifest m.json]</code></td>
-              <td>Verify a receipt stream: well-formed, signed, unbroken chain — plus rulebook match with the manifest.</td>
-            </tr>
-            <tr>
-              <td><code>watcher verify-ann --anns a.jsonl [--bodies r.jsonl]</code></td>
-              <td>Verify the live announcement chain; with bodies, prove nothing was withheld (<code>DATA WITHHELD</code>).</td>
-            </tr>
-            <tr>
-              <td><code>watcher vectors</code></td>
-              <td>Run the protocol's golden test vectors (self-test).</td>
-            </tr>
-            <tr>
-              <td><code>--json</code> (any command)</td>
-              <td>One machine-readable JSON object on stdout; exit codes unchanged. Built for scripts and AI agents.</td>
-            </tr>
-          </tbody>
-        </table>
+      {/* ---------------------------------------------------- use cases */}
+      <section className="section band">
+        <div className="container" style={{ maxWidth: "72rem" }}>
+          <h2>What people run agents for</h2>
+          <p className="section-lede">
+            Each is the same shape — pick the preset, <code>create</code>, <code>up</code>.{" "}
+            <code>mandated playbook</code> prints them with live command strings.
+          </p>
+          <div className="ucards">
+            <div className="ucard">
+              <h3>Dollar-cost-average buyer</h3>
+              <p>A fixed small buy on a schedule. Can't buy more than the ceiling, can't pay anyone but the venue.</p>
+              <code>--preset dca</code>
+            </div>
+            <div className="ucard">
+              <h3>Allowance / payroll</h3>
+              <p>Same person, same amount, every week — with a receipt both sides keep forever.</p>
+              <code>--preset bill-pay</code>
+            </div>
+            <div className="ucard">
+              <h3>Bill-pay with approvals</h3>
+              <p>Small charges clear silently; big ones buzz your phone and wait. <span className="soon">approvals · M3</span></p>
+              <code>--preset bill-pay</code>
+            </div>
+            <div className="ucard">
+              <h3>Task worker (earns)</h3>
+              <p>Claims escrowed jobs, does the work, gets paid against a specific receipt. <span className="soon">escrow · soon</span></p>
+              <code>--preset task-worker</code>
+            </div>
+            <div className="ucard">
+              <h3>Notary</h3>
+              <p>Files a fingerprint of any document into its receipt chain: proof it existed, unchanged, at that moment.</p>
+              <code>--preset pocket-money</code>
+            </div>
+            <div className="ucard">
+              <h3>Status page / dead-man's switch</h3>
+              <p>Checks in on a schedule; its public page reads alive/quiet. If the machine dies, the silence shows.</p>
+              <code>--preset sentinel</code>
+            </div>
+          </div>
+        </div>
       </section>
 
-      <section className="docsec">
-        <h2>5 · For AI agents</h2>
-        <p>
-          If you're an AI assistant working on a user's behalf: fetch{" "}
-          <a href="./llms.txt"><code>/llms.txt</code></a> — the same instructions in a form built
-          for you, including the JSON output contract and exit-code semantics. The short version:
-        </p>
-        <Cmd>{`npx @mandate/watcher verify --file receipts.jsonl --json
+      {/* ---------------------------------------------------- operate + verify */}
+      <section className="section">
+        <div className="container" style={{ maxWidth: "60rem" }}>
+          <h2>Operate it, prove it</h2>
+          <p className="section-lede">
+            Two lenses on the same agent: <code>mandated</code> for the leash, <code>dot</code> for
+            the raw chain underneath — the second is how you check the first without trusting it.
+          </p>
+          <Cmd>{`# the kill switches (owner-signed) — status needs no key, anyone can check standing
+mandated status  --hub $HUB --mandate 7      # alive? what may it do right now?
+mandated pause   --hub $HUB --mandate 7      # reversible, next block
+mandated revoke  --hub $HUB --mandate 7 --yes   # permanent; unspent funds sweep home
+
+# the raw chain, no trust required
+dot paseo-asset-hub-next.query.System.Account session   # balances moving in real time
+dot paseo-asset-hub-next.events.Revive                  # what pallet-revive recorded
+
+# verify the record yourself — offline, deterministic, no keys
+node watcher-cli/dist/index.js verify --file record/receipts.jsonl --manifest record/manifest.json`}</Cmd>
+          <p style={{ color: "var(--ink-2)", fontSize: "0.9rem" }}>
+            A tampered byte fails the signature check; a suppressed receipt is a chain gap; a receipt
+            whose model doesn't match the signed manifest fails the rulebook rule. Each is a named
+            failure, never a silent pass.
+          </p>
+        </div>
+      </section>
+
+      {/* ---------------------------------------------------- shared hub */}
+      <section className="section">
+        <div className="container" style={{ maxWidth: "60rem" }}>
+          <div className="callout">
+            <h3>You don't deploy your own contract</h3>
+            <p>
+              <code>MandateHub</code> is one shared, permissionless contract per network — a public
+              good. Anyone calls <code>createMandate</code> and becomes the owner of <b>their</b>{" "}
+              mandate; your caps, funds, allowlist, and kill switches are isolated by mandate id.
+            </p>
+            <p>
+              There is no global admin: every control is gated on the mandate's own owner — you. The
+              person who deployed the bytecode has zero authority over your agent. Everyone just
+              points <code>--hub</code> at the same canonical address (in <code>spec/VERSIONS.md</code>).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* ---------------------------------------------------- CLI reference */}
+      <section className="section">
+        <div className="container" style={{ maxWidth: "60rem" }}>
+          <h2>CLI reference</h2>
+          <table className="cli-ref" style={{ marginTop: "1.2rem" }}>
+            <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><code>mandated create --hub &lt;H160&gt; --session &lt;H160&gt; --preset &lt;name&gt;</code></td>
+                <td>Issue a mandate: build + sign the rulebook, bind its hash on-chain, fund it. <code>--brain</code>, <code>--allow</code>, <code>--fund</code>. Prints the new mandate id.</td>
+              </tr>
+              <tr>
+                <td><code>mandated up --mandate &lt;id&gt;</code></td>
+                <td>Run the agent: watchdog → policy gate → execute → receipt. Refuses anything the mandate forbids; halts the moment you revoke.</td>
+              </tr>
+              <tr>
+                <td><code>mandated rules preset &lt;name&gt; --mandate &lt;id&gt;</code></td>
+                <td>Set the leash from a named preset (owner). Prints the enforced sentence. <code>--allow &lt;addr&gt;</code> adds recipients.</td>
+              </tr>
+              <tr>
+                <td><code>mandated rules set --auto --ask-under --daily</code></td>
+                <td>Set the three spending bands by hand, in plain decimals.</td>
+              </tr>
+              <tr>
+                <td><code>mandated status --mandate &lt;id&gt;</code></td>
+                <td>Is it alive, and what may it do right now? A read — no key required.</td>
+              </tr>
+              <tr>
+                <td><code>mandated pause / unpause / heartbeat / revoke</code></td>
+                <td>The kill switches (owner). <code>revoke</code> needs <code>--yes</code>; it's permanent and sweeps funds home.</td>
+              </tr>
+              <tr>
+                <td><code>mandated playbook [recipe]</code></td>
+                <td>The setup preamble plus every recipe, with the exact commands.</td>
+              </tr>
+              <tr>
+                <td><code>watcher verify --file r.jsonl [--manifest m.json]</code></td>
+                <td>Verify a receipt stream: well-formed, signed, unbroken chain — plus rulebook match.</td>
+              </tr>
+              <tr>
+                <td><code>watcher verify-ann --anns a.jsonl [--bodies r.jsonl]</code></td>
+                <td>Verify the live announcement chain; with bodies, prove nothing was withheld (<code>DATA WITHHELD</code>).</td>
+              </tr>
+              <tr>
+                <td><code>--json</code> (any command)</td>
+                <td>One machine-readable JSON object on stdout; exit codes unchanged. Built for scripts and AI agents.</td>
+              </tr>
+            </tbody>
+          </table>
+          <p style={{ marginTop: "1rem", color: "var(--ink-2)", fontSize: "0.9rem" }}>
+            General chain work — balances, staking, transfers, governance, cross-chain — is{" "}
+            <a href="https://paritytech.github.io/polkadot-cli/" rel="noreferrer">polkadot-cli</a>'s
+            job (<code>dot</code>). Mandate does the leash, not the chain, and never reimplements it.
+          </p>
+        </div>
+      </section>
+
+      {/* ---------------------------------------------------- for AI agents */}
+      <section className="section band">
+        <div className="container" style={{ maxWidth: "60rem" }}>
+          <h2>For AI agents</h2>
+          <p className="section-lede">
+            If you're an AI assistant working on a user's behalf: fetch{" "}
+            <a href="./llms.txt"><code>/llms.txt</code></a> — the same instructions in a form built
+            for you, with the full setup flow, the JSON output contract, and exit-code semantics.
+          </p>
+          <Cmd>{`npx @mandate/watcher verify --file receipts.jsonl --json
 # stdout: {"ok":true,"command":"verify","receipts":5,...}
 # exit 0 = verified · exit 1 = check failed (firstFailure names it) · exit 2 = bad usage`}</Cmd>
-        <p>
-          Everything is offline and deterministic: same input, same verdict, no keys or accounts
-          required to verify.
-        </p>
-      </section>
-
-      <section className="docsec">
-        <h2>Deeper</h2>
-        <p>
-          The protocol's source of truth is <code>spec/PROTOCOL.md</code> in the repository —
-          schemas, verification rules, and the design decisions with their reasoning. When this
-          site and the spec disagree, the spec wins.
-        </p>
+          <p style={{ color: "var(--ink-3)", fontSize: "0.85rem" }}>
+            The protocol's source of truth is <code>spec/PROTOCOL.md</code> — schemas, verification
+            rules, and every design decision with its reasoning. When this site and the spec
+            disagree, the spec wins.
+          </p>
+        </div>
       </section>
     </div>
   );

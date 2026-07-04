@@ -95,10 +95,27 @@ async function instantiate(name: string, codePath: URL, ctorData: Uint8Array): P
   return addr;
 }
 
+const fmtBal = (v: bigint) => `${v / 10_000_000_000n}.${((v % 10_000_000_000n) / 100_000_000n).toString().padStart(2, "0")}`;
+
 // ------------------------------------------------------------------- run
 log(`connecting ${WS} as ${deployer.address}`);
 const spec = await api.constants.System.Version().then((v: any) => `${v.spec_name} ${v.spec_version}`);
 log(`runtime: ${spec}`);
+
+// Preflight: report the deployer's Asset Hub balance (gas + storage deposit
+// come from HERE, not from a Bulletin allowance). `--check` stops here.
+const acct = await api.query.System.Account.getValue(deployer.address);
+const free = acct.data.free as bigint;
+log(`deployer free balance: ${fmtBal(free)} PAS`);
+if (args.includes("--check")) {
+  const h160 = asHex(await api.apis.ReviveApi.address(deployer.address));
+  console.log(JSON.stringify({ ok: true, command: "check", ws: WS, runtime: spec, deployer: deployer.address, h160, freePlanck: String(free), free: fmtBal(free) }));
+  client.destroy();
+  process.exit(0);
+}
+if (free < 2_000_000_000n) {
+  log(`WARNING: balance looks low for contract deployment (gas + storage deposit). If deploy fails with a funds error, top up this account on Asset Hub Next.`);
+}
 
 await ensureMapped();
 const deployerH160 = asHex(await api.apis.ReviveApi.address(deployer.address));

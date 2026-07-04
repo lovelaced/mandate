@@ -1,6 +1,6 @@
 /* ====================================================================
    MANDATE — "the agent's bank statement, alive"
-   Ivory paper, near-black ink, ONE ultramarine accent (<5% of any view).
+   Ivory paper, near-black ink, ONE rose accent (<5% of any view).
    Money law: inflows green, failure red, stopped-by-you neutral grey,
    needs-you pulses. Bricolage Grotesque display / Schibsted body /
    tabular mono numerals. No italics. No small-caps eyebrows.
@@ -22,7 +22,7 @@
   --line: rgba(16, 16, 20, 0.12);
   --line-strong: rgba(16, 16, 20, 0.28);
 
-  --accent: #2340f0; /* ultramarine — CTAs, needs-you, live. Nothing else. */
+  --accent: #fa527f; /* rose — CTAs, needs-you, live. Nothing else. */
   --accent-ink: #ffffff;
   --money-in: #0e9f6e; /* inflows ONLY */
   --fail: #e5484d; /* failure ONLY — never user stops */
@@ -37,8 +37,12 @@
   --radius: 10px;
 }
 
+/* Dark palette. Applied when the system asks for dark AND the user hasn't
+   forced light, OR when the user explicitly picks dark via the toggle. The two
+   selectors carry the same values — keep them in sync. `data-theme` absent =
+   follow the system (the default); "light"/"dark" = an explicit override. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --paper: #0f1012;
     --paper-high: #16171a;
     --panel: #1a1b1f;
@@ -47,11 +51,25 @@
     --ink-3: #6d6d76;
     --line: rgba(242, 241, 236, 0.12);
     --line-strong: rgba(242, 241, 236, 0.3);
-    --accent: #4d64ff;
+    --accent: #fa527f;
     --money-in: #34d399;
     --fail: #f87171;
     --pend: #fbbf24;
   }
+}
+:root[data-theme="dark"] {
+  --paper: #0f1012;
+  --paper-high: #16171a;
+  --panel: #1a1b1f;
+  --ink: #f2f1ec;
+  --ink-2: #a4a4ad;
+  --ink-3: #6d6d76;
+  --line: rgba(242, 241, 236, 0.12);
+  --line-strong: rgba(242, 241, 236, 0.3);
+  --accent: #fa527f;
+  --money-in: #34d399;
+  --fail: #f87171;
+  --pend: #fbbf24;
 }
 
 * { box-sizing: border-box; }
@@ -509,3 +527,87 @@ main { flex: 1; width: 100%; }
   .story-board { justify-self: stretch; }
   .story-copy { min-height: 12rem; }
 }
+
+/* ---------------------------------------------------------------- Guide page */
+.guide-hero { padding: 4.5rem 0 1rem; }
+.guide-hero h1 {
+  font-family: var(--display); font-weight: 620;
+  font-size: clamp(2.4rem, 5.6vw, 4.6rem); line-height: 1.02;
+  letter-spacing: -0.035em; margin: 0 0 1.4rem; max-width: 20ch;
+}
+.guide-hero h1 .accent { color: var(--accent); }
+.guide-hero .lede { font-size: 1.16rem; color: var(--ink-2); max-width: 54ch; margin: 0 0 2rem; }
+
+/* two-tools split */
+.twotools { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; margin: 2rem 0 0.5rem; }
+.tool {
+  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  padding: 1.4rem 1.5rem; background: var(--panel);
+}
+.tool .toolname { font-family: var(--mono); font-size: 0.95rem; font-weight: 600; color: var(--ink); }
+.tool .toolname b { color: var(--accent); }
+.tool .toolrole { font-family: var(--display); font-weight: 620; font-size: 1.15rem; letter-spacing: -0.015em; margin: 0.35rem 0 0.5rem; }
+.tool p { margin: 0; color: var(--ink-2); font-size: 0.92rem; }
+@media (max-width: 640px) { .twotools { grid-template-columns: 1fr; } }
+
+/* the "in the hands of an agent" cast */
+.cast {
+  border-left: 3px solid var(--accent); background: var(--paper-high);
+  border-radius: 0 var(--radius) var(--radius) 0; padding: 1.3rem 1.5rem; margin: 1.2rem 0;
+}
+.cast + .cast { margin-top: 1rem; }
+.cast-who {
+  font-family: var(--mono); font-size: 0.72rem;
+  color: var(--ink-3); display: block; margin-bottom: 0.45rem;
+}
+.cast-ask { font-family: var(--display); font-weight: 560; font-size: 1.15rem; letter-spacing: -0.01em; color: var(--ink); margin: 0 0 1rem; max-width: 54ch; }
+.cast-run { font-size: 0.82rem; color: var(--ink-2); margin: 0 0 0.5rem; }
+.cast-out { font-size: 0.9rem; color: var(--ink); margin: 0.8rem 0 0; }
+.cast-out b { color: var(--money-in); }
+
+/* numbered steps with commands */
+.steps { counter-reset: step; margin: 1.5rem 0; }
+.step { padding: 1.5rem 0; border-top: 1px solid var(--line); }
+.step:first-child { border-top: none; }
+.step-head { display: flex; align-items: baseline; gap: 0.9rem; margin-bottom: 0.7rem; }
+.step-num {
+  counter-increment: step; font-family: var(--mono); font-size: 0.72rem; font-weight: 600;
+  color: var(--accent-ink); background: var(--accent); border-radius: 999px;
+  min-width: 1.7rem; height: 1.7rem; display: inline-flex; align-items: center; justify-content: center; flex: none;
+}
+.step-num::before { content: counter(step); }
+.step h3 { font-family: var(--display); font-weight: 620; font-size: 1.2rem; letter-spacing: -0.015em; margin: 0; }
+.step p { margin: 0 0 0.8rem; color: var(--ink-2); font-size: 0.94rem; max-width: 60ch; }
+.step p code { color: var(--ink); }
+
+/* use-case cards */
+.ucards { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1rem; margin: 1.8rem 0; }
+.ucard { border: 1px solid var(--line); border-radius: var(--radius); padding: 1.2rem 1.3rem; background: var(--panel); }
+.ucard h3 { font-family: var(--display); font-weight: 620; font-size: 1.05rem; letter-spacing: -0.01em; margin: 0 0 0.4rem; }
+.ucard p { margin: 0 0 0.7rem; color: var(--ink-2); font-size: 0.87rem; }
+.ucard code { font-family: var(--mono); font-size: 0.72rem; color: var(--ink); background: var(--paper); padding: 0.15rem 0.4rem; border-radius: 5px; }
+.ucard .soon { font-family: var(--mono); font-size: 0.7rem; color: var(--pend); }
+
+/* shared-hub callout */
+.callout {
+  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  padding: 1.5rem 1.7rem; background: var(--paper-high); margin: 1.5rem 0;
+}
+.callout h3 { font-family: var(--display); font-weight: 620; font-size: 1.25rem; letter-spacing: -0.015em; margin: 0 0 0.6rem; }
+.callout p { margin: 0 0 0.6rem; color: var(--ink-2); max-width: 64ch; }
+.callout p:last-child { margin-bottom: 0; }
+.callout code { color: var(--ink); }
+
+/* ---------------------------------------------------------- theme toggle */
+.theme-toggle {
+  margin-left: auto; /* keep it right-aligned even when .tier hides on mobile */
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.9rem; height: 1.9rem; flex: none; padding: 0;
+  border: 1px solid var(--line-strong); border-radius: 999px;
+  background: transparent; color: var(--ink-2); cursor: pointer;
+  font-size: 0.85rem; line-height: 1;
+  transition: color 150ms ease, border-color 150ms ease, background 150ms ease, transform 120ms var(--ease-out);
+}
+.theme-toggle:hover { color: var(--ink); border-color: var(--ink); }
+.theme-toggle:active { transform: scale(0.92); }
+.theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

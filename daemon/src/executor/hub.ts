@@ -26,6 +26,21 @@ export class TransportError extends Error {
 export const HUB_ABI = [
   { type: "function", name: "sessionKeyOf", inputs: [{ name: "id", type: "uint64" }], outputs: [{ type: "address" }], stateMutability: "view" },
   { type: "function", name: "isLive", inputs: [{ name: "id", type: "uint64" }], outputs: [{ type: "bool" }], stateMutability: "view" },
+  { type: "function", name: "nextMandateId", inputs: [], outputs: [{ type: "uint64" }], stateMutability: "view" },
+  {
+    type: "function",
+    name: "createMandate",
+    inputs: [
+      { name: "guardian", type: "address" }, { name: "sessionKey", type: "address" },
+      { name: "manifestHash", type: "bytes32" }, { name: "manifestCid", type: "string" },
+      { name: "expiry", type: "uint64" }, { name: "heartbeatEvery", type: "uint64" },
+      { name: "epochLen", type: "uint64" }, { name: "capPerEpoch", type: "uint128" },
+      { name: "autoCapPerAction", type: "uint128" }, { name: "approvalCapPerAction", type: "uint128" },
+      { name: "approveUnknownTargets", type: "bool" },
+    ],
+    outputs: [{ type: "uint64" }],
+    stateMutability: "payable",
+  },
   {
     type: "function",
     name: "canExecute",
@@ -69,9 +84,27 @@ export const HUB_ABI = [
 
 export type Band = 0 | 1 | 2; // forbidden | approval | autonomous
 
+export interface CreateMandateArgs {
+  guardian: Hex;
+  sessionKey: Hex;
+  manifestHash: Hex;
+  manifestCid: string;
+  expiry: bigint;
+  heartbeatEvery: bigint;
+  epochLen: bigint;
+  capPerEpoch: bigint;
+  autoCapPerAction: bigint;
+  approvalCapPerAction: bigint;
+  approveUnknownTargets: boolean;
+  fund: bigint;
+}
+
 export interface HubClient {
   canExecute(id: bigint, target: Hex, value: bigint): Promise<{ band: Band; reason: string }>;
   isLive(id: bigint): Promise<boolean>;
+  nextMandateId(): Promise<bigint>;
+  /** Owner op. Returns the newly-created mandate id (pre-increment nextMandateId). */
+  createMandate(a: CreateMandateArgs): Promise<{ id: bigint; txHash: Hex }>;
   execute(id: bigint, target: Hex, value: bigint, data?: Hex): Promise<{ txHash: Hex }>;
   checkpoint(id: bigint, root: Hex, fromSeq: bigint, toSeq: bigint): Promise<void>;
   /** owner operations — sign with the OWNER pair, not the session key */
@@ -157,6 +190,18 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
     async canExecute(id, target, value) {
       const [band, reason] = (await dryRun("canExecute", [id, target, value])) as [number, string];
       return { band: band as Band, reason };
+    },
+    async nextMandateId() {
+      return (await dryRun("nextMandateId", [])) as bigint;
+    },
+    async createMandate(a) {
+      const id = (await dryRun("nextMandateId", [])) as bigint; // the id this call will take
+      const { txHash } = await submit(
+        "createMandate",
+        [a.guardian, a.sessionKey, a.manifestHash, a.manifestCid, a.expiry, a.heartbeatEvery, a.epochLen, a.capPerEpoch, a.autoCapPerAction, a.approvalCapPerAction, a.approveUnknownTargets],
+        a.fund
+      );
+      return { id, txHash };
     },
     async isLive(id) {
       // Returns the decoded bool. A TransportError (RPC unreachable) propagates

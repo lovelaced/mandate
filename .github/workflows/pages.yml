@@ -1,0 +1,46 @@
+name: pages
+# Publish the studio to GitHub Pages so it has a shareable URL. Uses the same
+# build the `studio-size` CI job proves. The app is a hash-routed SPA with a
+# relative Vite base ("./"), so it works unchanged under the repo subpath —
+# no 404 rewrites needed. To enable: repo Settings → Pages → Source = GitHub
+# Actions (one-time), then push to main.
+on:
+  push:
+    branches: [main]
+    paths: ["studio/**", "packages/**", ".github/workflows/pages.yml"]
+  workflow_dispatch: {}
+
+# Least-privilege token the Pages deploy needs.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time; don't cancel an in-flight publish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm }
+      - run: npm ci
+      - run: npm run build -w @mandate/core && npm run build -w @mandate/studio
+      - run: touch studio/dist/.nojekyll   # serve assets/ verbatim, no Jekyll pass
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: studio/dist }
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

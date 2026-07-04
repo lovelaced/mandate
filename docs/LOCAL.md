@@ -17,6 +17,17 @@ npm run local          # stand up the chain, deploy, set up, print a cheat-sheet
 source ops/local.env   # loads MANDATE_WS / MANDATE_HUB / MANDATE_ID / …
 ```
 
+`ops/local.env` also exports `MANDATE_SESSION_H160` (the //Bob session key,
+mapped) — exactly what `mandated create` wants. Issue a *second* mandate against
+the local chain to practice the real setup flow:
+
+```sh
+node daemon/dist/src/index.js create --hub $MANDATE_HUB --ws $MANDATE_WS --dev-seal \
+    --session $MANDATE_SESSION_H160 --preset dca --brain local \
+    --allow $MANDATE_SINK --fund 20000000000000 --record /tmp/m2
+# → mandate #2 created — rulebook signed and bound on-chain.
+```
+
 Then poke around (each command talks to the local chain via
 `--ws $MANDATE_WS --dev-seal`):
 
@@ -64,3 +75,5 @@ node watcher-cli/dist/index.js verify \
   scratch testnet, not persistent.
 - Deploy addresses land in `ops/local.env` (git-ignored). Real Paseo uses the
   same deployer with a funded key — see `ops/RUNBOOK.md` §2.
+- The same commands, minus `--dev-seal`, run against real Paseo Next v2. The
+  full two-tool walkthrough (`dot` + `mandated`) is [`docs/GUIDE.md`](GUIDE.md).

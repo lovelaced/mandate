@@ -174,6 +174,7 @@ const env = [
   `export MANDATE_SINK=${SINK}`,
   `export MANDATE_OWNER_SURI=//Alice`,
   `export MANDATE_SESSION_SURI=//Bob`,
+  `export MANDATE_SESSION_H160=${bobH160}   # //Bob mapped — what \`mandated create --session\` wants`,
   ``,
 ].join("\n");
 writeFileSync(ENV_PATH, env);
