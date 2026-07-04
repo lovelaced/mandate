@@ -10,26 +10,36 @@ Everything here is an external dependency to surface early, not improvise live.
 
 ## 2. Contract deploy (Paseo Asset Hub Next, pallet-revive via PAPI — NO ETH RPC)
 
-The Ethereum JSON-RPC shim is not used anywhere in this project. Forge is the
-test harness only (EVM semantics); the deploy pipeline is:
+The Ethereum JSON-RPC shim is not used anywhere. Forge is the test harness
+only (EVM semantics); deployment is substrate-native. The deployer is written
+and **verified end-to-end on a chopsticks fork of the real runtime** (deploys
+both contracts, encodes TaskEscrow's constructor args, e2e 10/10, kill drill
+clean). Steps:
 
-1. Compile `contracts/src/*.sol` with **resolc** (the revive Solidity→PolkaVM
-   compiler) to produce `.polkavm` bytecode + ABI. Record the resolc version
-   in `spec/VERSIONS.md`.
-2. Deploy via a `Revive.instantiate_with_code` extrinsic through polkadot-api
-   (`wss://paseo-asset-hub-next-rpc.polkadot.io`). No deploy helper ships in
-   `@parity/product-sdk-contracts` yet — reference implementation:
-   task-rabbit's `packages/utils/src/deployer.ts`. Write ours as
-   `ops/deploy-contracts.ts` at first deploy and pin what worked.
-3. Validate on-chain semantics that forge cannot prove — especially
-   `ecrecover` for `executeWithApproval` (spec decision 13.6) and event
-   decoding through `ReviveApi` — before calling M1 done on-chain.
-4. Interactions thereafter go through `@parity/product-sdk-contracts`:
-   `createContractFromClient(client.raw.assetHub, paseo_asset_hub, addr, abi,
-   { signerManager })` — `.query()` for reads (free ReviveApi dry-run),
-   `.tx()` for writes.
+```sh
+# 1. compile Solidity → PolkaVM with resolc
+npm run build:pvm            # → contracts/out-pvm/*.polkavm + .abi
 
-Record deployed addresses + runtime specVersion in `spec/VERSIONS.md`.
+# 2. (optional) dry-run against a fork first
+npm run chopsticks &         # wss fork of Asset Hub Next
+node testing/dist/deploy-contracts.js --ws ws://localhost:8000 --suri //Alice --dev-seal
+
+# 3. REAL deploy — needs a FUNDED, mappable account (env only, never committed).
+#    The account needs PAS on Asset Hub Next for gas + storage deposit.
+MANDATE_DEPLOYER_SURI="<mnemonic>" node testing/dist/deploy-contracts.js
+```
+
+It maps the account, deploys `MandateHub` then `TaskEscrow` (arbiter defaults
+to the deployer; override with `--arbiter <H160>`), and writes addresses +
+runtime specVersion to `ops/deployed.json`. Copy them into `spec/VERSIONS.md`.
+
+On-chain semantics forge can't prove (`ecrecover` for `executeWithApproval`,
+`ReviveApi` event decoding, the three bands, all four kill paths) are already
+confirmed by `testing/dist/revive-e2e.js` against the same runtime.
+
+Interactions after deploy go through `@parity/product-sdk-contracts`
+(`createContractFromClient` — `.query()` reads, `.tx()` writes) in the studio,
+or the daemon's own `executor/hub.ts` client.
 
 ## 3. Account mapping
 Session + owner substrate accounts must be revive-mapped before first use:
