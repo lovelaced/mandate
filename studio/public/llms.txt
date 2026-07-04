@@ -32,14 +32,34 @@ the tools on a user's behalf.
 Runs the protocol's committed golden vectors. If this fails, do not trust
 the build; report it.
 
-## Run an agent daemon
+## Set the leash (owner commands, all support --json)
 
-    npx mandated up --mandate <id>
+    mandated rules list                              # every preset, plain words + JSON
+    mandated rules preset <name> --mandate <id> [--allow <addr>]...
+    mandated rules set --mandate <id> --auto 0.5 --ask-under 20 --daily 25
+    mandated status --mandate <id>                   # {ok,live,probeBand}
+    mandated pause|unpause|heartbeat --mandate <id>
+    mandated revoke --mandate <id> --yes             # permanent
 
-Interactive: prints a QR the user must scan with the Polkadot app. Model
-keys enter via env only (MANDATE_ANTHROPIC_KEY / MANDATE_OPENAI_KEY +
+Presets: pocket-money, dca, bill-pay, task-worker, sentinel. Each prints
+the one sentence it enforces on-chain. Amounts are plain decimals.
+
+## Run an agent
+
+    mandated up --mandate <id> --target <addr> --value <planck>
+
+Model keys enter via env only (MANDATE_ANTHROPIC_KEY / MANDATE_OPENAI_KEY +
 MANDATE_OPENAI_BASE_URL). Never write a key into any file you commit, any
 chain, or any receipt.
+
+## Recipes
+
+    mandated playbook [recipe] --json
+
+Common tasks (dca, allowance, bills, task-worker, notary, status-page,
+sentinel) with the exact commands. For general chain work (balances,
+staking, transfers, XCM, governance) use polkadot-cli (`dot`), NOT mandated
+— mandated only does the leash and the receipts.
 
 ## Facts you can rely on
 

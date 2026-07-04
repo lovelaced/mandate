@@ -84,6 +84,22 @@ npx @mandate/watcher verify --agent 0x<their-agent-key>     # ⏳ live mode
 node watcher-cli/dist/index.js verify --file receipts.jsonl # works today, offline
 ```
 
+### 5. Drive it from the CLI
+
+`mandated` handles the leash; `dot` (polkadot-cli) handles the chain. Setting
+the rules is one command that prints the exact sentence it enforces:
+
+```bash
+mandated rules list                                  # every preset, in plain words
+mandated rules preset bill-pay --mandate 1 --allow <recipient>
+mandated status  --mandate 1                          # alive? what may it do?
+mandated pause   --mandate 1                          # kill switches (owner)
+mandated revoke  --mandate 1 --yes                    # permanent, funds home
+mandated playbook                                     # recipes: dca, allowance, notary, …
+```
+
+Every command takes `--json` for scripts and AI agents.
+
 ## Verify everything yourself
 
 Nothing below requires trusting this repo's authors — that's the point.
@@ -127,7 +143,8 @@ The full threat model, including everything uncovered, ships publicly in [`spec/
 | `spec/` — schemas, protocol, golden vectors | ✅ all implementations pass them in CI |
 | `packages/core` — canonicalization, hashing, Merkle, receipts, announcements, verifier | ✅ 15 tests incl. adversarial |
 | `contracts/` — three-band `MandateHub`, `TaskEscrow` | ✅ 41 forge tests; on-chain deploy (resolc → PolkaVM) pending |
-| `daemon/` — WAL, attestor, checkpointer, statement + Bulletin transports | ✅ chaos drills green; live round-trip script ready (QR + phone) |
+| `daemon/` — main loop, WAL, attestor, checkpointer, Hub client, transports | ✅ chaos drills green; DCA agent + kill drill run on-chain (chopsticks) |
+| CLI — `up`, `rules` (presets), `status`, `pause`/`revoke`/`heartbeat`, `playbook` | ✅ owner commands verified live on-chain; all support `--json` |
 | `watcher-cli` | ✅ offline verify + vectors + announcement/withholding checks |
 | `studio/` — glass box, transparency console, wizard shell | ✅ scaffold; Hub reads wired; live feeds pending |
 | Planner + provider adapters (Anthropic / OpenAI-compatible / local) | ⏳ next |

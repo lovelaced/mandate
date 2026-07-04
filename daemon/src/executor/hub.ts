@@ -32,6 +32,22 @@ export const HUB_ABI = [
   },
   {
     type: "function",
+    name: "setCaps",
+    inputs: [
+      { name: "id", type: "uint64" }, { name: "capPerEpoch", type: "uint128" },
+      { name: "autoCapPerAction", type: "uint128" }, { name: "approvalCapPerAction", type: "uint128" },
+      { name: "approveUnknownTargets", type: "bool" }, { name: "epochLen", type: "uint64" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  { type: "function", name: "setAllowlist", inputs: [{ name: "id", type: "uint64" }, { name: "target", type: "address" }, { name: "ok", type: "bool" }], outputs: [], stateMutability: "nonpayable" },
+  { type: "function", name: "pause", inputs: [{ name: "id", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
+  { type: "function", name: "unpause", inputs: [{ name: "id", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
+  { type: "function", name: "revoke", inputs: [{ name: "id", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
+  { type: "function", name: "heartbeat", inputs: [{ name: "id", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
+  {
+    type: "function",
     name: "checkpoint",
     inputs: [{ name: "id", type: "uint64" }, { name: "root", type: "bytes32" }, { name: "fromSeq", type: "uint64" }, { name: "toSeq", type: "uint64" }],
     outputs: [],
@@ -46,6 +62,13 @@ export interface HubClient {
   isLive(id: bigint): Promise<boolean>;
   execute(id: bigint, target: Hex, value: bigint, data?: Hex): Promise<{ txHash: Hex }>;
   checkpoint(id: bigint, root: Hex, fromSeq: bigint, toSeq: bigint): Promise<void>;
+  /** owner operations — sign with the OWNER pair, not the session key */
+  setCaps(id: bigint, capPerEpoch: bigint, auto: bigint, ask: bigint, approveUnknown: boolean, epochLen: bigint): Promise<{ txHash: Hex }>;
+  setAllowlist(id: bigint, target: Hex, ok: boolean): Promise<{ txHash: Hex }>;
+  pause(id: bigint): Promise<{ txHash: Hex }>;
+  unpause(id: bigint): Promise<{ txHash: Hex }>;
+  revoke(id: bigint): Promise<{ txHash: Hex }>;
+  heartbeat(id: bigint): Promise<{ txHash: Hex }>;
   destroy(): void;
 }
 
@@ -99,7 +122,12 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
       return { band: band as Band, reason };
     },
     async isLive(id) {
-      return (await dryRun("isLive", [id])) as boolean;
+      try {
+        return (await dryRun("isLive", [id])) as boolean;
+      } catch {
+        // a revoked/absent mandate can return empty data — that's "not live"
+        return false;
+      }
     },
     async execute(id, target, value, data = "0x") {
       return submit("execute", [id, target, value, data], 0n);
@@ -107,6 +135,12 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
     async checkpoint(id, root, fromSeq, toSeq) {
       await submit("checkpoint", [id, root, fromSeq, toSeq]);
     },
+    setCaps: (id, cap, auto, ask, unknown, epochLen) => submit("setCaps", [id, cap, auto, ask, unknown, epochLen]),
+    setAllowlist: (id, target, ok) => submit("setAllowlist", [id, target, ok]),
+    pause: (id) => submit("pause", [id]),
+    unpause: (id) => submit("unpause", [id]),
+    revoke: (id) => submit("revoke", [id]),
+    heartbeat: (id) => submit("heartbeat", [id]),
     destroy: () => client.destroy(),
   };
 }
