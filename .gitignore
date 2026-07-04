@@ -9,3 +9,5 @@ broadcast/
 *.wal
 *.wal.enc
 studio/public/record/
+ops/local.env
+ops/local-chain.log

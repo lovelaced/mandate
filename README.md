@@ -100,6 +100,19 @@ mandated playbook                                     # recipes: dca, allowance,
 
 Every command takes `--json` for scripts and AI agents.
 
+## Run it locally in one command
+
+Stand up a private copy of the real Paseo Asset Hub Next runtime (chopsticks
+fork — real pallet-revive), deploy the contracts, and get a live mandate to
+poke at with the CLI, the daemon, the studio, and the watcher:
+
+```bash
+npm install && npm run build && npm run build:pvm
+npm run local            # deploys + prints a cheat-sheet; Ctrl-C to tear down
+```
+
+Full walkthrough in [`docs/LOCAL.md`](docs/LOCAL.md).
+
 ## Verify everything yourself
 
 Nothing below requires trusting this repo's authors — that's the point.
@@ -109,7 +122,7 @@ npm install && npm run build
 
 npm test                                  # protocol vectors, adversarial cases, crash drills
 node watcher-cli/dist/index.js vectors    # golden vectors: JCS, hashes, chains, Merkle, announcements
-cd contracts && forge test                # 41 tests: bands, kill paths, epoch caps, escrow, fuzz
+cd contracts && forge test                # 48 tests: bands, kill paths, epoch caps, escrow, disputes, fuzz
 ```
 
 Adversarial cases are first-class tests: a tampered byte fails the signature rule, a suppressed receipt is a chain gap, a hidden receipt body is named `DATA WITHHELD`, a replayed approval is consumed-nonce-rejected — each one is demonstrated *and* caught in CI.

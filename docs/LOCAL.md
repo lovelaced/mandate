@@ -1,0 +1,66 @@
+# Local testnet — poke around before deploying
+
+One command stands up a private copy of the **real** Paseo Asset Hub Next
+runtime (via chopsticks — real pallet-revive, real semantics, funded dev
+accounts), deploys `MandateHub` + `TaskEscrow`, creates a mandate with
+playground rules, and stays up so you can drive the whole stack.
+
+```sh
+npm run build          # once: build the workspaces
+npm run build:pvm      # once: compile the contracts to PolkaVM
+npm run local          # stand up the chain, deploy, set up, print a cheat-sheet
+```
+
+`npm run local` keeps the chain alive until you Ctrl-C. In a second terminal:
+
+```sh
+source ops/local.env   # loads MANDATE_WS / MANDATE_HUB / MANDATE_ID / …
+```
+
+Then poke around (each command talks to the local chain via
+`--ws $MANDATE_WS --dev-seal`):
+
+```sh
+# the rules in plain words
+node daemon/dist/src/index.js rules list
+
+# is the mandate alive, and what may it do right now?
+node daemon/dist/src/index.js status --hub $MANDATE_HUB --mandate 1 --ws $MANDATE_WS --dev-seal
+
+# run the agent — sends real on-chain payments, writes a verifiable record
+node daemon/dist/src/index.js up --hub $MANDATE_HUB --mandate 1 --ws $MANDATE_WS \
+    --target $MANDATE_SINK --value 4000000000 --interval 1500 \
+    --manifest studio/public/record/manifest.json \
+    --record studio/public/record --wal /tmp/mandate-local-wal \
+    --max-actions 5 --dev-seal
+
+# the kill switches (owner)
+node daemon/dist/src/index.js pause  --hub $MANDATE_HUB --mandate 1 --ws $MANDATE_WS --dev-seal
+node daemon/dist/src/index.js revoke --hub $MANDATE_HUB --mandate 1 --ws $MANDATE_WS --yes --dev-seal
+```
+
+**Watch it in the studio** — the Audit page (and the landing hero) read the
+record the agent writes to `studio/public/record/`:
+
+```sh
+npm run dev -w @mandate/studio     # open the printed URL → #/audit
+```
+
+**Verify the record yourself**, trusting nothing:
+
+```sh
+node watcher-cli/dist/index.js verify \
+    --file studio/public/record/receipts.jsonl \
+    --manifest studio/public/record/manifest.json
+```
+
+## Notes
+
+- The chain is a **fork of the live runtime** — pallet-revive `ecrecover`,
+  the three spending bands, and all four kill paths behave exactly as they
+  will on real Paseo (proven by `testing/dist/revive-e2e.js`, 10/10).
+- `--dev-seal` makes chopsticks seal a block per transaction; reads are free
+  `ReviveApi` dry-runs. State resets when you restart the chain — it's a
+  scratch testnet, not persistent.
+- Deploy addresses land in `ops/local.env` (git-ignored). Real Paseo uses the
+  same deployer with a funded key — see `ops/RUNBOOK.md` §2.
