@@ -10,6 +10,7 @@
  * it the studio serves the golden-vector fixture.
  */
 import { log } from "./telemetry";
+import { isInHost } from "./host/detect";
 
 // Minimal ABI surface for the public pages (viem entry format).
 export const MANDATE_HUB_ABI = [
@@ -51,12 +52,30 @@ type HubContract = {
 let hubPromise: Promise<HubContract | null> | null = null;
 
 /** Lazy: the chain client (and its descriptors chunk) load only when a hub
- *  address is configured, keeping the public pages light. */
+ *  address is configured, keeping the public pages light.
+ *
+ *  dotli's contract: a sandboxed app gets chain access through the host
+ *  bridge, NOT by dialing an RPC itself (the sandbox-checker flags a raw
+ *  WebSocket, and the host may refuse it). So inside a container we defer to
+ *  the host-provided provider; only standalone browsing opens its own
+ *  connection. Reads are ReviveApi dry-runs either way — never ETH RPC. */
 function getHub(): Promise<HubContract | null> {
   if (!hubPromise) {
     hubPromise = (async () => {
       const addr = hubAddress();
       if (!addr) return null;
+      if (isInHost()) {
+        // The host-routed provider path rides on the account/signing bridge,
+        // which pairs with product-sdk-host once its protocol version is
+        // confirmed against the live dotli host-container (see spec/VERSIONS).
+        // Until then, don't open a raw socket the sandbox would flag.
+        log({
+          kind: "host",
+          summary: "inside a host container — chain access will route through the host bridge (raw WebSocket suppressed); live Hub reads pending host-provider wiring",
+          raw: { hub: addr },
+        });
+        return null;
+      }
       const [{ createChainClient }, { createContractFromClient }, { paseo_asset_hub }] = await Promise.all([
         import("@parity/product-sdk-chain-client"),
         import("@parity/product-sdk-contracts"),
@@ -65,7 +84,7 @@ function getHub(): Promise<HubContract | null> {
       const client = await createChainClient({ chains: { assetHub: paseo_asset_hub } });
       log({
         kind: "chain-read",
-        summary: "connected to Paseo Asset Hub Next over WebSocket (polkadot-api; contract reads are ReviveApi dry-runs — no ETH RPC)",
+        summary: "standalone: connected to Paseo Asset Hub Next directly (contract reads are ReviveApi dry-runs — no ETH RPC)",
         raw: { hub: addr },
       });
       return createContractFromClient(

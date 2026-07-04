@@ -10,17 +10,42 @@ that re-run the golden vectors and the full test matrix.
 | `@parity/product-sdk-chain-client` | 0.7.7 | PAPI chain access — ALL chain access is substrate-native WebSocket; **no ETH RPC anywhere** |
 | `@parity/product-sdk-descriptors` | 0.6.2 | subpath imports only (`/paseo-asset-hub`, `/paseo-bulletin`) |
 | `@parity/product-sdk-contracts` | 0.8.3 | Revive contract query/tx (`createContractFromClient`; `.query()` = ReviveApi dry-run) |
-| `@parity/product-sdk-signer` | 0.9.0 | `SignerManager`; product accounts via `host_create_transaction` (required: Paseo Next v2 ships `AsPgas`) |
+| `@parity/product-sdk-signer` | 0.9.0 (aspirational — not yet imported) | `SignerManager`; product accounts via `host_create_transaction` (required: Paseo Next v2 ships `AsPgas`) |
 | `@parity/product-sdk-statement-store` | 0.5.0 | 512-byte statements → receipt announcements (PROTOCOL.md §1a) |
 | `@parity/product-sdk-cloud-storage` | 0.6.7 | Bulletin `store()` builder, CIDv1 blake2b-256; container reads via host preimage |
-| `@parity/product-sdk-host` | 0.12.0 | container detection, notifications, resource allocation |
+| `@parity/product-sdk-host` | 0.12.0 (aspirational — studio uses plain host detection today) | container detection, notifications, resource allocation |
 | `@polkadot/util-crypto` | 13.5.7 | sr25519 sign/verify (schnorrkel wasm) |
 | `@noble/hashes` | 2.2.0 | blake2b-256 |
 | Foundry / forge | 0.2.0 (31c24b0) | **test harness only** (EVM semantics); deploy is resolc → PolkaVM → `Revive.instantiate_with_code` via PAPI |
 | solc | ^0.8.24 (via foundry) + resolc for deploy artifacts | resolc version TBD at first deploy — record here |
-| Target network | **Paseo Next v2** | Asset Hub Next genesis `0x173cea9d…`, `wss://paseo-asset-hub-next-rpc.polkadot.io`; Bulletin Next `wss://paseo-bulletin-next-rpc.polkadot.io`. v1 endpoints retired 2026-05-20 |
-| Asset Hub runtime specVersion | TBD at deploy | record at first deploy |
-| dotNS deployment | `bulletin-deploy` CLI, env `paseo-next-v2` | see ops/publish-studio.sh |
+| Target network | **Paseo Next v2** | see the pinned literals below (source of truth: dotli-community `packages/config/src/network.ts`) |
+| Asset Hub runtime specVersion | 2000033 (`next-asset-hub-paseo`, observed on chopsticks fork) | reconfirm at first live deploy |
+
+### Paseo Next v2 — authoritative endpoints & addresses
+
+Copied from dotli-community `packages/config/src/network.ts` (the host's
+config), which the dotli host validates against — never advertise a chain
+whose genesis isn't in this set.
+
+| | value |
+|---|---|
+| Asset Hub RPC | `wss://paseo-asset-hub-next-rpc.polkadot.io` |
+| Asset Hub genesis | `0xbf0488dbe9daa1de1c08c5f743e26fdc2a4ecd74cf87dd1b4b1eeb99ae4ef19f` |
+| Bulletin RPC | `wss://paseo-bulletin-next-rpc.polkadot.io` |
+| Bulletin genesis | `0x8cfe6717dc4becfda2e13c488a1e2061ff2dfee96e7d031157f72d36716c0a22` |
+| Bulletin IPFS gateway | `https://paseo-bulletin-next-ipfs.polkadot.io` |
+| People (statement store) RPC | `wss://paseo-people-next-system-rpc.polkadot.io` (SDK's `SS_PASEO_STABLE_STAGE_ENDPOINTS` resolves the statement endpoint) |
+| People genesis | `0xc5af1826b31493f08b7e2a823842f98575b806a784126f28da9608c68665afa5` |
+| dotNS Registry | `0xa1b2b939E82b2ecE55Bd8a0E283818BfC1CA6CDc` |
+| dotNS ContentResolver | `0x8A26480b0B5Df3d4D9b95adc24a5Ecb33A5b8F64` |
+| dotNS storage slots | `REGISTRY_RECORDS=0, CONTENTHASH=0, TEXT_RECORDS=1` |
+
+Correction (2026-07-04): the Asset Hub genesis was previously recorded as
+`0x173cea9d…` (from the polkadot-triangle skill). dotli-community's config —
+authoritative for what the host accepts — is `0xbf0488…`. We never hardcode
+genesis in code (chains resolve by RPC), so this was a doc-accuracy fix.
+`bulletin` vs `bulletin-next` (open decision §13.8) is resolved: there is one
+`bulletin` service per network; on Paseo Next v2 its hostnames carry `-next-`.
 
 ## Golden vector provenance
 

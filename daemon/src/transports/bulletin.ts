@@ -28,6 +28,13 @@ export async function createBulletinBatchWriter(pair: KeyringPair): Promise<Batc
   // (RUNBOOK §5); checkAuthorization() failure is a hard startup error.
   const signer = getPolkadotSigner(pair.publicKey, "Sr25519", (msg) => pair.sign(msg));
   const client = await CloudStorageClient.create({ environment: "paseo", signer });
+  const ss58 = new (await import("@polkadot/keyring")).Keyring({ type: "sr25519" }).encodeAddress(pair.publicKey);
+  const auth = await client.checkAuthorization(ss58).catch(() => null);
+  if (auth && !auth.authorized) {
+    throw new Error(
+      `bulletin: account ${ss58} is not authorized to store — run the authorization step in ops/RUNBOOK.md §5 first`
+    );
+  }
   return {
     async storeBatch(bytes: Uint8Array): Promise<string> {
       const result = await client.store(bytes).send();

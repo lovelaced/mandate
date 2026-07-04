@@ -45,6 +45,9 @@ Updated 2026-07-03. Milestone numbers refer to the implementation plan (§10).
 18. The 15-minute two-strangers test, recorded.
 
 ### Cross-cutting debts
+- **Daemon Hub client → product-sdk-contracts** (SDK audit finding): `daemon/src/executor/hub.ts` hand-rolls encode/dry-run/decode/gas-sizing that `createContractFromClient` (`.query()`/`.tx()`) now does — the studio already uses it. Migrating deletes ~100 lines and gets free revert decoding; blocker is the `--dev-seal` chopsticks path (manual `author_submitExtrinsic`+`dev_newBlock`) that `.tx()` won't do, so keep a thin dev shim.
+- **Host-provider wiring for the studio inside dotli**: `hub.ts` now suppresses its own socket when `isInHost()`; the host-routed provider + account/signing bridge lands once `@parity/product-sdk-host` is confirmed to speak `@novasamatech/host-container@0.8.9`'s protocol (dotli audit finding c3).
+- **dotNS manifest records**: publishing must set the root `manifest` + `executable` text records (ops/PUBLISH.md), not just the contenthash — otherwise dotli lacks name/icon.
 - CI pipeline (vectors on all impls, key-grep guard, dist size gate).
 - WAL encryption at rest (xchacha) + salt store; currently plaintext.
 - Statement TTL/quota handling + `MAX_USER_TOTAL` budgeting for announcement volume.
