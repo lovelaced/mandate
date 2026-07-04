@@ -7,6 +7,7 @@ import { RegistryPage } from "./pages/Index";
 import { AgentPage } from "./pages/Agent";
 import { WizardPage } from "./pages/Wizard";
 import { ConsolePage } from "./pages/Console";
+import { DocsPage } from "./pages/Docs";
 
 /** Hash routing — no server rewrites exist on the Bulletin virtual FS. */
 function useHashRoute(): string {
@@ -42,6 +43,7 @@ export function App() {
   else if (route.startsWith("/agents")) page = <RegistryPage />;
   else if (route.startsWith("/create")) page = <WizardPage />;
   else if (route.startsWith("/console")) page = <ConsolePage env={env} />;
+  else if (route.startsWith("/docs")) page = <DocsPage />;
   else page = <LandingPage />;
 
   const active = (prefix: string) => (route.startsWith(prefix) ? "active" : "");
@@ -57,6 +59,7 @@ export function App() {
             <a className={active("/agents") || active("/agent/")} href="#/agents">Registry</a>
             <a className={active("/create")} href="#/create">Create</a>
             <a className={active("/console")} href="#/console">Console</a>
+            <a className={active("/docs")} href="#/docs">Docs</a>
           </nav>
           <span className="tier">{tierLabel(env)}</span>
         </div>

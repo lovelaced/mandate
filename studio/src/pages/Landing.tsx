@@ -57,7 +57,7 @@ export function LandingPage() {
           <div aria-label="A receipt being verified live in your browser">
             {demoReceipt && (
               <>
-                <ReceiptCard receipt={demoReceipt} rules={demoRules} settleDelayMs={200} stampStaggerMs={420} />
+                <ReceiptCard receipt={demoReceipt} rules={demoRules} settleDelayMs={200} stampStaggerMs={420} defaultOpen />
                 {verdict && (
                   <div className="seal-wrap" style={{ animationDelay: "2s" }}>
                     <span style={{ animationDelay: `${200 + demoRules.length * 420 + 200}ms`, display: "inline-block" }}>

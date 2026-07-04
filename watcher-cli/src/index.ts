@@ -1,21 +1,12 @@
 #!/usr/bin/env node
 /**
- * mandate watcher — the counter-artifact. Small enough to read in a sitting.
+ * mandate watcher — the counter-artifact. Verifies agent records with no
+ * help from any website or server. Small enough to read in one sitting.
  *
- *   watcher vectors                      run the committed golden vectors
- *   watcher verify --file receipts.jsonl [--manifest manifest.json]
- *                                        verify a receipt stream offline
- *                                        (rules 1-3 (+8); exits non-zero on
- *                                        the first violation, naming it)
- *   watcher verify-ann --anns anns.jsonl [--bodies receipts.jsonl]
- *                                        verify a statement-plane
- *                                        announcement chain (spec §1a) and,
- *                                        when bodies are supplied, join each
- *                                        body to its announcement by hash —
- *                                        a missing body is data withholding
- *
- * Live statement-store subscription (`--agent 0x…`) wires next; the rules it
- * will run are exactly these.
+ * Exit codes: 0 = everything verifies · 1 = a check failed (first failure
+ * is named on stderr) · 2 = bad usage. `--json` makes every command emit a
+ * single machine-readable JSON object on stdout — built for scripts and AI
+ * agents as much as for people.
  */
 import { readFileSync } from "node:fs";
 import {
@@ -37,55 +28,109 @@ import {
   type ReceiptAnn,
 } from "@mandate/core";
 
+const HELP = `mandate watcher — verify agent records yourself, trusting no one
+
+USAGE
+  watcher <command> [options]
+
+COMMANDS
+  verify      Verify a stream of receipts (offline checks: well-formed,
+              signatures, unbroken chain; +rulebook match with --manifest)
+  verify-ann  Verify a stream of announcements, and join full receipt
+              bodies to them when supplied (a missing body = withheld data)
+  vectors     Run the protocol's golden test vectors (self-test)
+  help        Show this text
+
+OPTIONS
+  --file <receipts.jsonl>      one receipt per line (verify)
+  --manifest <manifest.json>   the agent's rulebook, to check receipts against
+  --anns <anns.jsonl>          one announcement per line (verify-ann)
+  --bodies <receipts.jsonl>    full receipts to join to announcements
+  --json                       emit one JSON object on stdout (for scripts/agents)
+
+EXAMPLES
+  # Verify a downloaded record end to end
+  watcher verify --file receipts.jsonl --manifest manifest.json
+
+  # Verify announcements and prove no body was withheld
+  watcher verify-ann --anns anns.jsonl --bodies receipts.jsonl
+
+  # Machine-readable verdict (exit code still 0/1)
+  watcher verify --file receipts.jsonl --json
+
+EXIT CODES
+  0 all checks pass · 1 a check failed (named on stderr) · 2 bad usage
+
+Verification rules are normative in spec/PROTOCOL.md. This tool has no
+network access, no telemetry, and no configuration.`;
+
 const args = process.argv.slice(2);
 const cmd = args[0];
+const json = args.includes("--json");
 
 function flag(name: string): string | undefined {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : undefined;
 }
 
-function fail(msg: string): never {
+function emit(obj: Record<string, unknown>): void {
+  if (json) console.log(JSON.stringify(obj));
+}
+
+function say(line: string): void {
+  if (!json) console.log(line);
+}
+
+function fail(msg: string, extra: Record<string, unknown> = {}): never {
+  emit({ ok: false, error: msg, ...extra });
   console.error(`✗ ${msg}`);
   process.exit(1);
+}
+
+function usage(msg: string): never {
+  console.error(`✗ ${msg}\n`);
+  console.error(HELP);
+  process.exit(2);
+}
+
+function jsonl<T>(path: string): T[] {
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter((l) => l.trim())
+    .map((l) => JSON.parse(l));
 }
 
 await ready();
 
 if (cmd === "vectors") {
-  const dir = new URL("../../spec/vectors/", import.meta.url); // dist/ -> repo /spec/vectors
+  const dir = new URL("../../spec/vectors/", import.meta.url);
   const load = (n: string) => JSON.parse(readFileSync(new URL(n, dir), "utf8"));
 
   for (const c of load("jcs.json").cases) {
     if (canonicalize(c.input) !== c.canonical) fail(`jcs: ${c.name} canonicalization mismatch`);
     if (hashCanonical(c.input) !== c.blake2b256) fail(`jcs: ${c.name} hash mismatch`);
   }
-  console.log("✓ jcs vectors");
-
+  say("✓ canonical encoding");
   for (const c of load("hashes.json").cases) {
     if (blake2b256(new TextEncoder().encode(c.input)) !== c.blake2b256) fail(`hash: ${JSON.stringify(c.input)}`);
   }
-  console.log("✓ blake2b-256 vectors");
-
+  say("✓ hashing");
   const { manifest, manifestHash } = load("manifest.json");
   if (hashBody(manifest) !== manifestHash) fail("manifest hash mismatch");
   if (!verifyBodySig(manifest, manifest.owner)) fail("manifest owner signature");
-  console.log("✓ manifest vector");
-
+  say("✓ rulebook (manifest) hash + signature");
   const chain = load("chain.json");
   chain.receipts.forEach((r: Receipt, i: number) => {
-    if (hashBody(r as any) !== chain.hashes[i]) fail(`chain: receipt #${r.seq} hash mismatch`);
+    if (hashBody(r as object) !== chain.hashes[i]) fail(`chain: receipt #${r.seq} hash mismatch`);
   });
   const verdict = verifyStream(chain.receipts, manifest);
   if (!verdict.ok) fail(`chain: ${verdict.firstFailure!.rule} at seq ${verdict.firstFailure!.seq}`);
-  console.log("✓ receipt chain vector (rules 1-3, 8)");
-
+  say("✓ receipt chain");
   for (const t of load("merkle.json").trees) {
     if (merkleRoot(t.leaves) !== t.root) fail(`merkle: root n=${t.leafCount}`);
     if (!verifyMerkleProof(t.proof.leaf, t.proof.steps, t.root)) fail(`merkle: proof n=${t.leafCount}`);
   }
-  console.log("✓ merkle vectors (1/2/3/5/32 leaves, duplicate-last)");
-
+  say("✓ checkpoint trees");
   const annVec = load("ann.json");
   const annVerdict = verifyAnnouncementChain(annVec.anns);
   if (!annVerdict.ok) fail(`ann: ${annVerdict.firstFailure!.detail} at seq ${annVerdict.firstFailure!.seq}`);
@@ -93,54 +138,64 @@ if (cmd === "vectors") {
     if (canonicalBytes(a).length > MAX_STATEMENT_SIZE) fail(`ann #${a.seq} exceeds ${MAX_STATEMENT_SIZE}B`);
     if (!bodyMatchesAnnouncement(chain.receipts[i], a)) fail(`ann #${a.seq} does not match its receipt body`);
   });
-  console.log("✓ announcement vectors (chain + 512B limit + body join)");
-  console.log("all golden vectors pass");
+  say("✓ announcements");
+  emit({ ok: true, command: "vectors" });
+  say("all golden vectors pass — this build implements the protocol correctly");
 } else if (cmd === "verify") {
-  const file = flag("file") ?? fail("verify: --file <receipts.jsonl> required (live --agent mode: pending transport)");
-  const receipts: Receipt[] = readFileSync(file, "utf8")
-    .split("\n")
-    .filter((l) => l.trim())
-    .map((l) => JSON.parse(l));
+  const file = flag("file") ?? usage("verify needs --file <receipts.jsonl>");
+  const receipts = jsonl<Receipt>(file);
   const manifestPath = flag("manifest");
-  const manifest: Manifest | undefined = manifestPath
-    ? JSON.parse(readFileSync(manifestPath, "utf8"))
-    : undefined;
+  const manifest: Manifest | undefined = manifestPath ? JSON.parse(readFileSync(manifestPath, "utf8")) : undefined;
 
   const verdict = verifyStream(receipts, manifest);
   for (const r of verdict.results) {
     for (const rule of r.rules) {
-      console.log(`${rule.ok ? "✓" : "✗"} seq ${r.seq}  ${rule.rule}  ${rule.detail}`);
+      say(`${rule.ok ? "✓" : "✗"} receipt ${r.seq}  ${rule.rule}  ${rule.detail}`);
     }
   }
+  emit({
+    ok: verdict.ok,
+    command: "verify",
+    receipts: receipts.length,
+    rulesChecked: manifest ? ["1-schema", "2-signature", "3-chain-integrity", "8-manifest-consistency"] : ["1-schema", "2-signature", "3-chain-integrity"],
+    firstFailure: verdict.firstFailure,
+  });
   if (!verdict.ok) {
-    fail(`FIRST VIOLATION: rule ${verdict.firstFailure!.rule} at seq ${verdict.firstFailure!.seq}: ${verdict.firstFailure!.detail}`);
+    console.error(`✗ FIRST VIOLATION: rule ${verdict.firstFailure!.rule} at receipt ${verdict.firstFailure!.seq}: ${verdict.firstFailure!.detail}`);
+    process.exit(1);
   }
-  console.log(`all ${receipts.length} receipts verify (offline rules)`);
+  say(`all ${receipts.length} receipts verify${manifest ? " and match the rulebook" : ""}`);
 } else if (cmd === "verify-ann") {
-  const annsFile = flag("anns") ?? fail("verify-ann: --anns <anns.jsonl> required");
-  const jsonl = <T>(path: string): T[] =>
-    readFileSync(path, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+  const annsFile = flag("anns") ?? usage("verify-ann needs --anns <anns.jsonl>");
   const anns = jsonl<ReceiptAnn>(annsFile);
 
   const verdict = verifyAnnouncementChain(anns);
-  for (const a of anns) console.log(`✓ ann seq ${a.seq}  hash ${a.hash.slice(0, 18)}…`);
-  if (!verdict.ok) fail(`ANNOUNCEMENT CHAIN: ${verdict.firstFailure!.detail} at seq ${verdict.firstFailure!.seq}`);
+  for (const a of anns) say(`✓ announcement ${a.seq}  ${a.hash.slice(0, 18)}…`);
+  if (!verdict.ok) {
+    emit({ ok: false, command: "verify-ann", firstFailure: verdict.firstFailure });
+    console.error(`✗ ANNOUNCEMENT CHAIN: ${verdict.firstFailure!.detail} at seq ${verdict.firstFailure!.seq}`);
+    process.exit(1);
+  }
 
   const bodiesFile = flag("bodies");
+  let joined = 0;
   if (bodiesFile) {
     const bodies = jsonl<Receipt>(bodiesFile);
     const bySeq = new Map(bodies.map((r) => [r.seq, r]));
     for (const a of anns) {
       const body = bySeq.get(a.seq);
-      if (!body) fail(`DATA WITHHELD: announced seq ${a.seq} has no fetchable body`);
-      if (!bodyMatchesAnnouncement(body, a)) fail(`BODY MISMATCH at seq ${a.seq}: body hash != announced hash`);
-      console.log(`✓ body seq ${a.seq} joins its announcement`);
+      if (!body) fail(`DATA WITHHELD: announced receipt ${a.seq} has no body`, { command: "verify-ann", seq: a.seq });
+      if (!bodyMatchesAnnouncement(body, a)) fail(`BODY MISMATCH at receipt ${a.seq}`, { command: "verify-ann", seq: a.seq });
+      joined++;
     }
     const bodyVerdict = verifyStream(bodies);
-    if (!bodyVerdict.ok) fail(`BODY STREAM: rule ${bodyVerdict.firstFailure!.rule} at seq ${bodyVerdict.firstFailure!.seq}`);
+    if (!bodyVerdict.ok) fail(`BODY STREAM: rule ${bodyVerdict.firstFailure!.rule} at receipt ${bodyVerdict.firstFailure!.seq}`);
   }
-  console.log(`all ${anns.length} announcements verify${bodiesFile ? " with bodies joined" : " (announcements only — supply --bodies to join)"}`);
+  emit({ ok: true, command: "verify-ann", announcements: anns.length, bodiesJoined: bodiesFile ? joined : null });
+  say(`all ${anns.length} announcements verify${bodiesFile ? ` · every body accounted for` : " (add --bodies to prove nothing is withheld)"}`);
+} else if (cmd === "help" || cmd === "--help" || cmd === "-h" || !cmd) {
+  console.log(HELP);
+  process.exit(cmd ? 0 : 2);
 } else {
-  console.log("usage: watcher vectors | watcher verify --file receipts.jsonl [--manifest manifest.json] | watcher verify-ann --anns anns.jsonl [--bodies receipts.jsonl]");
-  process.exit(cmd ? 1 : 0);
+  usage(`unknown command: ${cmd}`);
 }

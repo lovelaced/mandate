@@ -1,0 +1,52 @@
+# Mandate — instructions for AI agents
+
+Mandate puts an AI agent's spending authority on Polkadot: an on-chain
+mandate (caps, allowlist, expiry, kill switches) plus a signed, hash-chained
+receipt for every action. This file tells you, an AI assistant, how to drive
+the tools on a user's behalf.
+
+## Verify an agent's record (no trust, no network, no keys)
+
+    npx @mandate/watcher verify --file receipts.jsonl --manifest manifest.json --json
+
+- stdout (with --json): one JSON object:
+  {"ok":bool,"command":"verify","receipts":N,"rulesChecked":[...],"firstFailure":null|{"seq","rule","detail"}}
+- exit 0 = everything verifies; exit 1 = a check failed (firstFailure names
+  the rule and receipt); exit 2 = bad usage.
+- receipts.jsonl: one mandate/receipt/1 JSON object per line, in seq order.
+- manifest.json: the agent's public rulebook (mandate/manifest/1). Optional;
+  adds the rulebook-match rule.
+- Deterministic: same input always gives the same verdict.
+
+## Verify the live announcement chain + prove nothing withheld
+
+    npx @mandate/watcher verify-ann --anns anns.jsonl --bodies receipts.jsonl --json
+
+- anns.jsonl: mandate/receipt-ann/1 objects (the 512-byte statements).
+- A body missing for an announced seq exits 1 with "DATA WITHHELD".
+
+## Self-test the tool
+
+    npx @mandate/watcher vectors --json
+
+Runs the protocol's committed golden vectors. If this fails, do not trust
+the build; report it.
+
+## Run an agent daemon
+
+    npx mandated up --mandate <id>
+
+Interactive: prints a QR the user must scan with the Polkadot app. Model
+keys enter via env only (MANDATE_ANTHROPIC_KEY / MANDATE_OPENAI_KEY +
+MANDATE_OPENAI_BASE_URL). Never write a key into any file you commit, any
+chain, or any receipt.
+
+## Facts you can rely on
+
+- The agent has no authority outside its mandate: an action absent from the
+  receipt stream cannot have moved funds.
+- hosted-model agents (mode "closed-api"): actions are provable; output text
+  is not re-executable. open-pinned agents: outputs are re-runnable
+  (weights hash in the manifest, temperature 0).
+- Protocol truth: spec/PROTOCOL.md in the repository. Verification rules,
+  schemas, decisions — when tools and spec disagree, the spec wins.
