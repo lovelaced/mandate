@@ -443,6 +443,94 @@ contract MandateHubTest is Test {
         hub.resolve(cid, true);
     }
 
+    // An at-fault operator must NOT rescue their slashable bond by revoking
+    // mid-dispute. revoke() leaves the bond behind while a dispute is open.
+    function test_dispute_bondNotRescuableByRevoke() public {
+        vm.prank(owner);
+        hub.bond{value: 5 ether}(id);
+        vm.prank(stranger);
+        uint64 cid = hub.challenge{value: 1 ether}(id, 41, keccak256("r"));
+
+        // owner tries to escape: revoke to sweep the bond home
+        uint256 ownerBefore = owner.balance;
+        vm.prank(owner);
+        hub.revoke(id);
+        // only the mandate balance came home; the 5 ETH bond stayed locked
+        assertEq(owner.balance, ownerBefore + 100 ether, "bond must not be swept during a dispute");
+        (,,,,,,,,,,,,,,,,, uint128 opBond) = hub.mandates(id);
+        assertEq(opBond, 5 ether, "bond still slashable");
+
+        // arbiter resolves against the operator — the challenger is made whole
+        uint256 chalBefore = stranger.balance;
+        vm.prank(owner);
+        hub.resolve(cid, true);
+        assertEq(stranger.balance, chalBefore + 5 ether + 1 ether, "slash + bond back");
+    }
+
+    // Unencumbered bond (no open disputes) is still swept on revoke.
+    function test_revoke_sweepsBondWhenNoDispute() public {
+        vm.prank(owner);
+        hub.bond{value: 5 ether}(id);
+        uint256 before = owner.balance;
+        vm.prank(owner);
+        hub.revoke(id);
+        assertEq(owner.balance, before + 100 ether + 5 ether);
+    }
+
+    function test_checkpoint_spanBounded() public {
+        uint64 maxSpan = hub.MAX_CHECKPOINT_SPAN();
+        vm.prank(sessionKey);
+        vm.expectRevert(MandateHub.CheckpointNotMonotonic.selector);
+        hub.checkpoint(id, keccak256("root"), 1, 1 + maxSpan); // span == cap → reverts
+        // a span one under the cap is fine
+        vm.prank(sessionKey);
+        hub.checkpoint(id, keccak256("root"), 1, maxSpan);
+    }
+
+    function test_setExpiry_ownerOnly_andEnforced() public {
+        vm.prank(stranger);
+        vm.expectRevert(MandateHub.NotOwner.selector);
+        hub.setExpiry(id, uint64(block.timestamp + 1 days));
+
+        vm.prank(owner);
+        vm.expectRevert(MandateHub.BadParams.selector);
+        hub.setExpiry(id, uint64(block.timestamp)); // must be future
+
+        vm.prank(owner);
+        hub.setExpiry(id, uint64(block.timestamp + 1));
+        vm.warp(block.timestamp + 2); // now past expiry
+        vm.prank(sessionKey);
+        vm.expectRevert(MandateHub.MandateExpired.selector);
+        hub.execute(id, address(sink), 0.1 ether, "");
+    }
+
+    function test_setHeartbeatEvery_ownerOnly_andEnforced() public {
+        // push expiry well out so it isn't what stops execution here
+        vm.prank(owner);
+        hub.setExpiry(id, uint64(block.timestamp + 3650 days));
+
+        vm.prank(stranger);
+        vm.expectRevert(MandateHub.NotOwner.selector);
+        hub.setHeartbeatEvery(id, 1 days);
+
+        vm.prank(owner);
+        hub.setHeartbeatEvery(id, 1 days); // resets lastHeartbeat to now
+        vm.prank(sessionKey);
+        hub.execute(id, address(sink), 0.1 ether, ""); // within window: ok
+
+        vm.warp(block.timestamp + 1 days + 1); // lapse
+        vm.prank(sessionKey);
+        vm.expectRevert(MandateHub.HeartbeatLapsed.selector);
+        hub.execute(id, address(sink), 0.1 ether, "");
+
+        // disabling (0) removes the dead-man's switch
+        vm.prank(owner);
+        hub.setHeartbeatEvery(id, 0);
+        vm.warp(block.timestamp + 100 days);
+        vm.prank(sessionKey);
+        hub.execute(id, address(sink), 0.1 ether, "");
+    }
+
     // -------------------------------------------------- fuzz: cap invariant
 
     /// spentThisEpoch never exceeds capPerEpoch, whatever sequence of auto-band

@@ -1,14 +1,18 @@
 /**
  * mandated up — the agent main loop (M1 shape: the leash before the brain).
  *
- * Every tick: watchdog (is the mandate alive? halt within one poll of
- * revoke) → plan (scripted DCA planner until the LLM adapters land) →
- * policy gate (canExecute dry-run: forbidden/approval/auto) → execute
- * on-chain through MandateHub → receipt (WAL first, then the record) →
- * confirm txHash. Refusals produce receipts too. Clean shutdown forces a
- * checkpoint and anchors it on-chain via the session key.
+ * Every tick: watchdog (is the mandate alive?) → plan (scripted DCA planner
+ * until the LLM adapters land) → policy gate (canExecute dry-run:
+ * forbidden/approval/auto) → execute on-chain → receipt (WAL first) → confirm.
+ * Refusals produce receipts too. Periodic checkpoints anchor the stream; a
+ * clean shutdown (any exit path) forces a final checkpoint.
+ *
+ * Failure discipline (audit-hardened): a chain-unreachable error is NEVER
+ * read as "mandate dead" or "owner stopped it" — it's transient, so the loop
+ * backs off and retries. Only a decoded not-live result halts, and only a
+ * decoded not-live result after an execute failure is recorded as a kill.
  */
-import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Keyring } from "@polkadot/keyring";
 import { cryptoWaitReady } from "@polkadot/util-crypto";
@@ -23,8 +27,8 @@ import {
 import type { Hex } from "viem";
 import { Wal } from "./attestor/wal.js";
 import { Attestor, type AnnouncementPublisher } from "./attestor/attestor.js";
-import { buildCheckpoint } from "./checkpointer/checkpointer.js";
-import { createHubClient } from "./executor/hub.js";
+import { buildCheckpoint, shouldCheckpoint, type CheckpointerState } from "./checkpointer/checkpointer.js";
+import { createHubClient, TransportError } from "./executor/hub.js";
 
 export interface UpOptions {
   ws: string;
@@ -42,26 +46,25 @@ export interface UpOptions {
   devSeal: boolean;
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const isTransient = (e: unknown) => e instanceof TransportError || (e as { transient?: boolean })?.transient === true;
+
 export async function up(o: UpOptions): Promise<void> {
   await cryptoWaitReady();
   const pair = new Keyring({ type: "sr25519" }).addFromUri(o.suri);
   const manifest = JSON.parse(readFileSync(o.manifestPath, "utf8")) as Manifest;
   mkdirSync(o.recordDir, { recursive: true });
+  mkdirSync(o.walDir, { recursive: true });
 
-  // the public record: receipts + announcements, appended as they happen
   const receiptsPath = join(o.recordDir, "receipts.jsonl");
   const annsPath = join(o.recordDir, "anns.jsonl");
-  writeFileSync(receiptsPath, "");
-  writeFileSync(annsPath, "");
-  writeFileSync(join(o.recordDir, "manifest.json"), JSON.stringify(manifest));
-  const receipts: Receipt[] = [];
+  const cpStatePath = join(o.walDir, "checkpoint-state.json");
   const record: AnnouncementPublisher = {
     async announce(ann: ReceiptAnn) {
       appendFileSync(annsPath, JSON.stringify(ann) + "\n");
     },
   };
 
-  mkdirSync(o.walDir, { recursive: true });
   const wal = new Wal(join(o.walDir, "mandate.wal"));
   const attestor = new Attestor(wal, record, {
     agentPair: pair,
@@ -70,6 +73,30 @@ export async function up(o: UpOptions): Promise<void> {
     policyHash: hashBody(manifest),
     auth: { mode: "key", proof: null, ringLocation: null },
   });
+
+  // Resume vs fresh (audit D3): the WAL and the record are one unit. If the WAL
+  // already holds records, we're resuming — keep the existing record files,
+  // reload the receipts so the hash chain and checkpoint ranges stay correct,
+  // and republish anything the last run wrote but never announced. Only a fresh
+  // (empty) WAL truncates the record.
+  const resuming = wal.all().length > 0;
+  const receipts: Receipt[] = [];
+  let cpState: CheckpointerState = { lastCheckpointedSeq: "0", lastCheckpointAt: Date.now(), prevRoot: ZERO_HASH };
+  if (resuming) {
+    if (existsSync(receiptsPath)) {
+      for (const line of readFileSync(receiptsPath, "utf8").split("\n")) {
+        if (line.trim()) receipts.push(JSON.parse(line) as Receipt);
+      }
+    }
+    if (existsSync(cpStatePath)) cpState = JSON.parse(readFileSync(cpStatePath, "utf8"));
+    const replayed = await attestor.recover();
+    console.log(`mandated: resuming — ${receipts.length} receipts on file, ${replayed} republished from WAL`);
+  } else {
+    writeFileSync(receiptsPath, "");
+    writeFileSync(annsPath, "");
+  }
+  writeFileSync(join(o.recordDir, "manifest.json"), JSON.stringify(manifest));
+
   const emit = async (input: Parameters<Attestor["emit"]>[0]) => {
     const r = await attestor.emit(input);
     receipts.push(r);
@@ -83,112 +110,156 @@ export async function up(o: UpOptions): Promise<void> {
   console.log(`mandated: record → ${o.recordDir}`);
 
   const pas = (v: bigint) => `${v / 10_000_000_000n}.${((v % 10_000_000_000n) / 100_000_000n).toString().padStart(2, "0")} PAS`;
+
+  /** Build + anchor a checkpoint over receipts not yet checkpointed. The anchor
+   *  goes through the session key directly (never execute()): it must work even
+   *  when spending is exhausted or the mandate is dead. */
+  async function checkpointNow(): Promise<void> {
+    const pending = receipts.filter((r) => BigInt(r.seq) > BigInt(cpState.lastCheckpointedSeq));
+    if (pending.length === 0) return;
+    const cp = buildCheckpoint(pending, cpState, pair, { hub: o.hub, id: String(o.mandateId) }, Date.now());
+    try {
+      await hub.checkpoint(o.mandateId, cp.root as Hex, BigInt(cp.fromSeq), BigInt(cp.toSeq));
+      console.log(`mandated: checkpoint ${cp.fromSeq}..${cp.toSeq} anchored (root ${cp.root.slice(0, 14)}…)`);
+    } catch (e) {
+      if (isTransient(e)) console.log(`mandated: checkpoint deferred (chain unreachable) — root is in the record`);
+      else console.log(`mandated: checkpoint anchor failed (${String(e).slice(0, 80)}) — root is in the record`);
+    }
+    cpState = { lastCheckpointedSeq: cp.toSeq, lastCheckpointAt: Date.now(), prevRoot: cp.root };
+    writeFileSync(cpStatePath, JSON.stringify(cpState));
+    writeFileSync(join(o.recordDir, "checkpoint.json"), JSON.stringify(cp));
+  }
+
   let acted = 0;
   let halted: string | null = null;
+  let backoffMs = o.intervalMs;
 
-  while (halted === null && (o.maxActions === 0 || acted < o.maxActions)) {
-    // ---- watchdog: the kill switches win before anything else happens
-    if (!(await hub.isLive(o.mandateId))) {
-      halted = "mandate no longer live (paused, revoked, or expired) — halting";
-      break;
-    }
-
-    // ---- planner (scripted DCA until the model adapters land)
-    // note: intents are JCS-committed, so all numerics are strings (§4.5)
-    const intent = { target: o.target, value: String(o.valuePlanck), memo: "scheduled purchase" };
-
-    // ---- policy gate: ask the chain which band this falls in
-    const { band, reason } = await hub.canExecute(o.mandateId, o.target, o.valuePlanck);
-    if (band === 0) {
-      console.log(`mandated: REFUSED (forbidden): ${reason}`);
-      await emit({
-        action: { kind: "transfer", chain: "paseo-asset-hub", target: intent.target, valuePlanck: String(intent.value), callHash: null, txHash: null },
-        approval: { band: "n/a", intentHash: null, ownerSig: null, nonce: null, approvedAt: null },
-        input: intent,
-        output: { refused: reason },
-        outputPublic: `refused: ${reason}`,
-      });
-      acted++;
-      continue;
-    }
-    if (band === 1) {
-      console.log(`mandated: needs owner approval (${reason}) — approvals flow lands with M3, skipping`);
-      await emit({
-        action: { kind: "transfer", chain: "paseo-asset-hub", target: intent.target, valuePlanck: String(intent.value), callHash: null, txHash: null },
-        approval: { band: "n/a", intentHash: null, ownerSig: null, nonce: null, approvedAt: null },
-        input: intent,
-        output: { refused: "approval required; approvals round-trip not wired yet" },
-        outputPublic: "refused: needs your approval — approval flow not wired yet",
-      });
-      acted++;
-      continue;
-    }
-
-    // ---- execute on-chain, receipt BEFORE finality, then confirm
-    const receipt = await emit({
-      action: { kind: "transfer", chain: "paseo-asset-hub", target: intent.target, valuePlanck: String(intent.value), callHash: null, txHash: null },
-      approval: { band: "auto", intentHash: null, ownerSig: null, nonce: null, approvedAt: null },
-      input: intent,
-      output: { submitted: true },
-      outputPublic: null,
-    });
-    try {
-      const { txHash } = await hub.execute(o.mandateId, o.target, o.valuePlanck);
-      console.log(`mandated: sent ${pas(o.valuePlanck)} to ${intent.target} (receipt #${receipt.seq}, tx ${txHash.slice(0, 14)}…)`);
-      await emit(await confirmInput(receipt.seq, txHash as Hex32));
-    } catch (e) {
-      // a kill switch can land between the gate and the execution — that's
-      // the point of having four of them. Check, record, and act.
-      const live = await hub.isLive(o.mandateId).catch(() => false);
-      const why = live ? `execution failed: ${String(e).slice(0, 100)}` : "owner pulled a kill switch mid-action — the chain refused the payment";
-      console.log(`mandated: ${why}`);
-      await emit({
-        action: { kind: "heartbeat", chain: "local", target: null, valuePlanck: null, callHash: null, txHash: null },
-        approval: { band: "n/a", intentHash: null, ownerSig: null, nonce: null, approvedAt: null },
-        input: { failed: { seq: receipt.seq } },
-        output: { failed: why },
-        outputPublic: `payment Nº ${receipt.seq.padStart(4, "0")} did not land: ${why}`,
-      });
+  try {
+    while (halted === null && (o.maxActions === 0 || acted < o.maxActions)) {
+      // ---- watchdog: kill switches win, but an unreachable chain is transient
+      let live: boolean;
+      try {
+        live = await hub.isLive(o.mandateId);
+      } catch (e) {
+        if (isTransient(e)) {
+          console.log(`mandated: chain unreachable, retrying in ${Math.round(backoffMs / 1000)}s…`);
+          await sleep(backoffMs);
+          backoffMs = Math.min(backoffMs * 2, 60_000);
+          continue;
+        }
+        throw e;
+      }
+      backoffMs = o.intervalMs;
       if (!live) {
-        halted = "mandate no longer live — halting";
+        halted = "mandate no longer live (paused, revoked, or expired) — halting";
         break;
       }
+
+      // ---- planner (scripted DCA until the model adapters land)
+      const intent = { target: o.target, value: String(o.valuePlanck), memo: "scheduled purchase" };
+
+      // ---- policy gate
+      let band: number, reason: string;
+      try {
+        ({ band, reason } = await hub.canExecute(o.mandateId, o.target, o.valuePlanck));
+      } catch (e) {
+        if (isTransient(e)) {
+          await sleep(backoffMs);
+          continue;
+        }
+        throw e;
+      }
+
+      if (band === 0) {
+        console.log(`mandated: REFUSED (forbidden): ${reason}`);
+        await emit(refusalReceipt(intent, `refused: ${reason}`));
+        acted++;
+        await sleep(o.intervalMs);
+        continue;
+      }
+      if (band === 1) {
+        console.log(`mandated: needs owner approval (${reason}) — approvals flow lands with M3, skipping`);
+        await emit(refusalReceipt(intent, "refused: needs your approval — approval flow not wired yet"));
+        acted++;
+        await sleep(o.intervalMs);
+        continue;
+      }
+
+      // ---- execute: receipt BEFORE finality, then confirm
+      const receipt = await emit({
+        action: { kind: "transfer", chain: "paseo-asset-hub", target: intent.target, valuePlanck: intent.value, callHash: null, txHash: null },
+        approval: { band: "auto", intentHash: null, ownerSig: null, nonce: null, approvedAt: null },
+        input: intent,
+        output: { submitting: true }, // intent, not outcome (audit D10)
+        outputPublic: null,
+      });
+      try {
+        const { txHash } = await hub.execute(o.mandateId, o.target, o.valuePlanck);
+        console.log(`mandated: sent ${pas(o.valuePlanck)} to ${intent.target} (receipt #${receipt.seq}, tx ${txHash.slice(0, 14)}…)`);
+        await emit(await confirmInput(receipt.seq, txHash as Hex32));
+      } catch (e) {
+        if (isTransient(e)) {
+          console.log(`mandated: chain unreachable during payment #${receipt.seq} — will retry, not recorded as failed`);
+          await emit(noteReceipt(`payment Nº ${receipt.seq.padStart(4, "0")} could not be submitted — chain unreachable, retrying`));
+          await sleep(backoffMs);
+          continue;
+        }
+        // Non-transient failure. Only claim a kill if we can CONFIRM not-live.
+        let stillLive: boolean | null;
+        try {
+          stillLive = await hub.isLive(o.mandateId);
+        } catch {
+          stillLive = null; // unknown — do not assert a kill
+        }
+        if (stillLive === false) {
+          console.log("mandated: owner pulled a kill switch mid-action — the chain refused the payment");
+          await emit(noteReceipt(`payment Nº ${receipt.seq.padStart(4, "0")} stopped: the owner's kill switch took effect mid-action`, "stopped"));
+          halted = "mandate no longer live — halting";
+          break;
+        }
+        console.log(`mandated: payment #${receipt.seq} failed: ${String(e).slice(0, 100)}`);
+        await emit(noteReceipt(`payment Nº ${receipt.seq.padStart(4, "0")} did not land: ${String(e).slice(0, 100)}`));
+      }
+      acted++;
+
+      // ---- periodic checkpoint (audit D8: cadence now runs in the loop)
+      if (shouldCheckpoint(cpState, receipts[receipts.length - 1].seq, Date.now())) await checkpointNow();
+
+      await sleep(o.intervalMs);
     }
-    acted++;
-
-    await new Promise((r) => setTimeout(r, o.intervalMs));
+  } finally {
+    // audit D6: terminal receipt + final checkpoint ALWAYS run, on any exit.
+    if (halted) console.log(`mandated: ${halted}`);
+    try {
+      const finalReceipt = await emit(noteReceipt(halted ?? "run complete — clean shutdown"));
+      await checkpointNow();
+      console.log(`mandated: ${receipts.length} receipts (final #${finalReceipt.seq}) — record complete`);
+    } catch (e) {
+      console.error(`mandated: shutdown record incomplete: ${String(e).slice(0, 120)}`);
+    }
+    wal.close();
+    hub.destroy();
   }
+}
 
-  // ---- clean shutdown: terminal receipt + forced checkpoint, anchored on-chain
-  if (halted) console.log(`mandated: ${halted}`);
-  const finalReceipt = await emit({
+function refusalReceipt(intent: { target: Hex; value: string }, memo: string): Parameters<Attestor["emit"]>[0] {
+  return {
+    action: { kind: "transfer", chain: "paseo-asset-hub", target: intent.target, valuePlanck: intent.value, callHash: null, txHash: null },
+    approval: { band: "n/a", intentHash: null, ownerSig: null, nonce: null, approvedAt: null },
+    input: intent,
+    output: { refused: memo },
+    outputPublic: memo,
+  };
+}
+
+function noteReceipt(memo: string, _kind = "note"): Parameters<Attestor["emit"]>[0] {
+  return {
     action: { kind: "heartbeat", chain: "local", target: null, valuePlanck: null, callHash: null, txHash: null },
     approval: { band: "n/a", intentHash: null, ownerSig: null, nonce: null, approvedAt: null },
-    input: { halt: halted ?? "run complete" },
-    output: { halt: halted ?? "run complete" },
-    outputPublic: halted ?? "run complete — clean shutdown",
-  });
-
-  const cp = buildCheckpoint(
-    receipts,
-    // this run's range: earlier ranges were checkpointed by earlier runs
-    { lastCheckpointedSeq: String(BigInt(receipts[0].seq) - 1n), lastCheckpointAt: 0, prevRoot: ZERO_HASH },
-    pair,
-    { hub: o.hub, id: String(o.mandateId) },
-    Date.now()
-  );
-  writeFileSync(join(o.recordDir, "checkpoint.json"), JSON.stringify(cp));
-  try {
-    // checkpoint() goes through the session key directly — never execute():
-    // it must work even when spending is exhausted or the mandate is dead
-    await hub.checkpoint(o.mandateId, cp.root as Hex, BigInt(cp.fromSeq), BigInt(cp.toSeq));
-    console.log(`mandated: checkpoint ${cp.fromSeq}..${cp.toSeq} anchored on-chain (root ${cp.root.slice(0, 14)}…)`);
-  } catch (e) {
-    console.log(`mandated: checkpoint anchor failed (${String(e).slice(0, 80)}) — root is in the record`);
-  }
-  console.log(`mandated: ${receipts.length} receipts (final #${finalReceipt.seq}) — record complete`);
-  wal.close();
-  hub.destroy();
+    input: { note: memo },
+    output: { note: memo },
+    outputPublic: memo,
+  };
 }
 
 async function confirmInput(seq: string, txHash: Hex32): Promise<Parameters<Attestor["emit"]>[0]> {

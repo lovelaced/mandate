@@ -6,6 +6,16 @@ import { fromHex, toHex, type Hex32 } from "./hash.js";
  * leaves are receipt hashes in seq order; parent = blake2b256(left || right);
  * odd node at any level is duplicated ("duplicate-last");
  * a single leaf's root is the leaf itself.
+ *
+ * SECURITY NOTE (audit Core4): this tree does NOT domain-separate leaves from
+ * internal nodes (no RFC-6962 0x00/0x01 prefix), so `verifyMerkleProof` alone
+ * is second-preimage-weak — a crafted (leaf, proof) can target the same root
+ * by promoting an internal node to a "leaf". It is therefore NOT a standalone
+ * trust anchor. The sole protocol consumer, `checkCheckpointInclusion`,
+ * independently recomputes the whole root from the full ordered range AND
+ * checks the leaf count and the leaf's position against hashBody(receipt), so
+ * the proof is never the only thing trusted. Any other caller of the bare
+ * `verifyMerkleProof` MUST wrap it in the same count/position/recompute checks.
  */
 
 function parent(left: Uint8Array, right: Uint8Array): Uint8Array {

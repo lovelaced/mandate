@@ -45,21 +45,38 @@ export interface AnnVerdict {
   firstFailure: { seq: string; detail: string } | null;
 }
 
+const U64_RE = /^(0|[1-9][0-9]{0,19})$/;
+
 /**
  * Verify a contiguous announcement stream: signatures, seq continuity, and
  * hash-chain linkage (each ann's prev must equal the previous ann's hash).
+ *
+ * The stream must START at seq "1" with a zero prev, exactly like the receipt
+ * chain — otherwise a suppressed prefix (present the stream from seq k+1 with
+ * internally-consistent links) would verify and hide the missing head (audit
+ * Core3). A caller resuming from a known predecessor passes `startAfter`.
  */
-export function verifyAnnouncementChain(anns: ReceiptAnn[]): AnnVerdict {
-  let prev: ReceiptAnn | null = null;
+export function verifyAnnouncementChain(
+  anns: ReceiptAnn[],
+  startAfter?: { seq: string; hash: Hex32 }
+): AnnVerdict {
+  let prev: ReceiptAnn | null = startAfter ? ({ seq: startAfter.seq, hash: startAfter.hash } as ReceiptAnn) : null;
   for (const a of anns) {
     if (a.v !== "mandate/receipt-ann/1") {
       return { ok: false, firstFailure: { seq: a.seq, detail: `unknown version ${a.v}` } };
+    }
+    if (!U64_RE.test(a.seq)) {
+      return { ok: false, firstFailure: { seq: a.seq, detail: `malformed seq ${JSON.stringify(a.seq)}` } };
     }
     if (!verifyBodySig(a as unknown as Record<string, unknown>, a.agent)) {
       return { ok: false, firstFailure: { seq: a.seq, detail: "signature does not verify" } };
     }
     if (prev === null) {
-      if (a.seq === "1" && a.prev !== ZERO_HASH) {
+      // no predecessor: this MUST be genesis (seq 1, zero prev)
+      if (a.seq !== "1") {
+        return { ok: false, firstFailure: { seq: a.seq, detail: `stream does not start at seq 1 (starts at ${a.seq}) — a prefix may be suppressed` } };
+      }
+      if (a.prev !== ZERO_HASH) {
         return { ok: false, firstFailure: { seq: a.seq, detail: "genesis prev must be all zeros" } };
       }
     } else {

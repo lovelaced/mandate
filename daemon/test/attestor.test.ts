@@ -158,3 +158,26 @@ test("checkpoint builds, signs, and enforces contiguity", async () => {
   assert.throws(() => buildCheckpoint(receipts, stale, pair, cp.mandate, 0));
   wal.close();
 });
+
+test("WAL tolerates a torn trailing line (crash mid-write), rejects interior corruption", async () => {
+  const { appendFileSync, readFileSync, writeFileSync } = await import("node:fs");
+  const dir = mkdtempSync(join(tmpdir(), "wal-"));
+  const walPath = join(dir, "m.wal");
+  const anns: ReceiptAnn[] = [];
+  const { attestor, wal } = makeAttestor(walPath, anns);
+  await attestor.emit(action());
+  await attestor.emit(action());
+  wal.close();
+
+  // simulate a crash mid-write: append a half-written final line
+  appendFileSync(walPath, '{"seq":"3","status":"pen');
+  // WAL must still open, recovering the two good records
+  const reopened = new Wal(walPath);
+  assert.equal(reopened.nextSeq(), "3", "torn last line dropped, seq intact");
+  reopened.close();
+
+  // an interior corrupt line is a real corruption → throw
+  const good = readFileSync(walPath, "utf8").split("\n").filter((l) => l.trim() && !l.startsWith('{"seq":"3"'));
+  writeFileSync(walPath, good[0] + "\nGARBAGE-INTERIOR\n" + good[1] + "\n");
+  assert.throws(() => new Wal(walPath), /corrupt at interior/);
+});

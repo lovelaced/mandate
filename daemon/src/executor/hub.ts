@@ -13,6 +13,16 @@ import { encodeFunctionData, decodeFunctionResult, type Abi, type Hex } from "vi
 const GAS = { ref_time: 500_000_000_000n, proof_size: 5_000_000n };
 const DEPOSIT = 100_000_000_000_000n;
 
+/** The chain could not be reached. Distinct from a chain-level revert/false so
+ *  callers retry instead of treating it as a result (e.g. "mandate dead"). */
+export class TransportError extends Error {
+  readonly transient = true;
+  constructor(msg: string) {
+    super(msg);
+    this.name = "TransportError";
+  }
+}
+
 export const HUB_ABI = [
   { type: "function", name: "sessionKeyOf", inputs: [{ name: "id", type: "uint64" }], outputs: [{ type: "address" }], stateMutability: "view" },
   { type: "function", name: "isLive", inputs: [{ name: "id", type: "uint64" }], outputs: [{ type: "bool" }], stateMutability: "view" },
@@ -42,6 +52,8 @@ export const HUB_ABI = [
     stateMutability: "nonpayable",
   },
   { type: "function", name: "setAllowlist", inputs: [{ name: "id", type: "uint64" }, { name: "target", type: "address" }, { name: "ok", type: "bool" }], outputs: [], stateMutability: "nonpayable" },
+  { type: "function", name: "setExpiry", inputs: [{ name: "id", type: "uint64" }, { name: "expiry", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
+  { type: "function", name: "setHeartbeatEvery", inputs: [{ name: "id", type: "uint64" }, { name: "heartbeatEvery", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
   { type: "function", name: "pause", inputs: [{ name: "id", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
   { type: "function", name: "unpause", inputs: [{ name: "id", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
   { type: "function", name: "revoke", inputs: [{ name: "id", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
@@ -65,6 +77,8 @@ export interface HubClient {
   /** owner operations — sign with the OWNER pair, not the session key */
   setCaps(id: bigint, capPerEpoch: bigint, auto: bigint, ask: bigint, approveUnknown: boolean, epochLen: bigint): Promise<{ txHash: Hex }>;
   setAllowlist(id: bigint, target: Hex, ok: boolean): Promise<{ txHash: Hex }>;
+  setExpiry(id: bigint, expiry: bigint): Promise<{ txHash: Hex }>;
+  setHeartbeatEvery(id: bigint, heartbeatEvery: bigint): Promise<{ txHash: Hex }>;
   pause(id: bigint): Promise<{ txHash: Hex }>;
   unpause(id: bigint): Promise<{ txHash: Hex }>;
   revoke(id: bigint): Promise<{ txHash: Hex }>;
@@ -82,9 +96,21 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
   const signer = getPolkadotSigner(sessionPair.publicKey, "Sr25519", (m) => sessionPair.sign(m));
   const origin = sessionPair.address;
 
-  async function dryRun(fn: string, args: unknown[], value = 0n, from = origin) {
+  /** Raw dry-run: separates a TRANSPORT failure (RPC unreachable — the caller
+   *  must retry, never treat as a result) from a chain-level outcome. */
+  async function rawDryRun(fn: string, args: unknown[], value = 0n, from = origin) {
     const data = encodeFunctionData({ abi: HUB_ABI, functionName: fn as never, args: args as never });
-    const dry = await api.apis.ReviveApi.call(from, dest, value, undefined, undefined, Binary.fromHex(data));
+    let dry: any;
+    try {
+      dry = await api.apis.ReviveApi.call(from, dest, value, undefined, undefined, Binary.fromHex(data));
+    } catch (e) {
+      throw new TransportError(`${fn}: chain unreachable — ${String(e).slice(0, 120)}`);
+    }
+    return { dry, data };
+  }
+
+  async function dryRun(fn: string, args: unknown[], value = 0n, from = origin) {
+    const { dry } = await rawDryRun(fn, args, value, from);
     if (!dry.result.success) throw new Error(`${fn}: dispatch failure ${JSON.stringify(dry.result.value)}`);
     if (dry.result.value.flags & 1) throw new Error(`REVERTED:${fn}`);
     const hexOut = typeof dry.result.value.data === "string" ? dry.result.value.data : ("0x" + Buffer.from(dry.result.value.data).toString("hex"));
@@ -92,13 +118,24 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
   }
 
   async function submit(fn: string, args: unknown[], value = 0n): Promise<{ txHash: Hex }> {
-    await dryRun(fn, args, value); // pre-flight: surface reverts before paying
-    const data = encodeFunctionData({ abi: HUB_ABI, functionName: fn as never, args: args as never });
+    // pre-flight the real submission: surfaces reverts before paying AND sizes
+    // gas/deposit from what the call actually needs (not a hard-coded guess).
+    const { dry, data } = await rawDryRun(fn, args, value);
+    if (!dry.result.success) throw new Error(`${fn}: dispatch failure ${JSON.stringify(dry.result.value)}`);
+    if (dry.result.value.flags & 1) throw new Error(`REVERTED:${fn}`);
+    const weight = dry.gas_required ?? dry.weight_required;
+    const weight_limit = weight
+      ? { ref_time: (weight.ref_time * 2n) as bigint, proof_size: (weight.proof_size * 2n) as bigint }
+      : GAS;
+    const storage_deposit_limit =
+      dry.storage_deposit?.type === "Charge" && dry.storage_deposit.value != null
+        ? (dry.storage_deposit.value * 2n) as bigint
+        : DEPOSIT;
     const call = api.tx.Revive.call({
       dest,
       value,
-      weight_limit: GAS,
-      storage_deposit_limit: DEPOSIT,
+      weight_limit,
+      storage_deposit_limit,
       data: Binary.fromHex(data),
     });
     if (opts?.devSeal) {
@@ -122,12 +159,11 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
       return { band: band as Band, reason };
     },
     async isLive(id) {
-      try {
-        return (await dryRun("isLive", [id])) as boolean;
-      } catch {
-        // a revoked/absent mandate can return empty data — that's "not live"
-        return false;
-      }
+      // Returns the decoded bool. A TransportError (RPC unreachable) propagates
+      // so the caller retries — it must NEVER be read as "not live" / "killed"
+      // (audit finding D1). A genuinely revoked/paused/expired mandate decodes
+      // to false without throwing.
+      return (await dryRun("isLive", [id])) as boolean;
     },
     async execute(id, target, value, data = "0x") {
       return submit("execute", [id, target, value, data], 0n);
@@ -137,6 +173,8 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
     },
     setCaps: (id, cap, auto, ask, unknown, epochLen) => submit("setCaps", [id, cap, auto, ask, unknown, epochLen]),
     setAllowlist: (id, target, ok) => submit("setAllowlist", [id, target, ok]),
+    setExpiry: (id, expiry) => submit("setExpiry", [id, expiry]),
+    setHeartbeatEvery: (id, hb) => submit("setHeartbeatEvery", [id, hb]),
     pause: (id) => submit("pause", [id]),
     unpause: (id) => submit("unpause", [id]),
     revoke: (id) => submit("revoke", [id]),

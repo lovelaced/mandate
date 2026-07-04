@@ -40,12 +40,15 @@ export interface SchemaSet {
 }
 
 export function setSchemas(schemas: SchemaSet): void {
-  validators = {
-    "mandate/receipt/1": ajv.compile(schemas.receipt),
-    "mandate/checkpoint/1": ajv.compile(schemas.checkpoint),
-    "mandate/manifest/1": ajv.compile(schemas.manifest),
-    ...(schemas.receiptAnn ? { "mandate/receipt-ann/1": ajv.compile(schemas.receiptAnn) } : {}),
-  };
+  // null-prototype map: `v in vals` / `vals[v]` must never traverse
+  // Object.prototype, or a `v` like "toString"/"constructor" would resolve to
+  // a prototype function and bypass schema validation entirely (audit Core1).
+  const v: Record<string, ValidateFunction> = Object.create(null);
+  v["mandate/receipt/1"] = ajv.compile(schemas.receipt);
+  v["mandate/checkpoint/1"] = ajv.compile(schemas.checkpoint);
+  v["mandate/manifest/1"] = ajv.compile(schemas.manifest);
+  if (schemas.receiptAnn) v["mandate/receipt-ann/1"] = ajv.compile(schemas.receiptAnn);
+  validators = v;
 }
 
 function getValidators(): Record<string, ValidateFunction> {
@@ -70,15 +73,15 @@ function getValidators(): Record<string, ValidateFunction> {
 export function checkSchema(obj: unknown): RuleResult {
   const vals = getValidators();
   const v = (obj as { v?: unknown })?.v;
-  if (typeof v !== "string" || !(v in vals)) {
+  const validate = typeof v === "string" ? vals[v] : undefined;
+  if (typeof validate !== "function") {
     return { rule: "1-schema", ok: false, detail: `unknown protocol version ${JSON.stringify(v)}` };
   }
-  const validate = vals[v];
-  const ok = validate(obj) as boolean;
+  const ok = validate(obj) === true;
   return {
     rule: "1-schema",
     ok,
-    detail: ok ? v : ajv.errorsText(validate.errors ?? undefined),
+    detail: ok ? String(v) : ajv.errorsText(validate.errors ?? undefined),
   };
 }
 
@@ -87,13 +90,23 @@ export function checkSignature(obj: Record<string, unknown>, pubkey: string): Ru
   return { rule: "2-signature", ok, detail: ok ? "sr25519 valid" : "signature does not verify" };
 }
 
+/** u64 decimal string per spec §1.5 — reject anything else before BigInt(),
+ *  so a malformed `seq` is a clean rule failure, not an uncaught throw. */
+const U64_RE = /^(0|[1-9][0-9]{0,19})$/;
+
 export function checkChainIntegrity(receipt: Receipt, prevReceipt: Receipt | null): RuleResult {
+  if (!U64_RE.test(receipt.seq)) {
+    return { rule: "3-chain-integrity", ok: false, detail: `malformed seq ${JSON.stringify(receipt.seq)}` };
+  }
   if (prevReceipt === null) {
     if (receipt.seq !== "1") {
       return { rule: "3-chain-integrity", ok: false, detail: `first observed seq is ${receipt.seq}, no predecessor supplied` };
     }
     const ok = receipt.prev === ZERO_HASH;
     return { rule: "3-chain-integrity", ok, detail: ok ? "genesis" : "genesis prev must be all zeros" };
+  }
+  if (!U64_RE.test(prevReceipt.seq)) {
+    return { rule: "3-chain-integrity", ok: false, detail: `malformed predecessor seq ${JSON.stringify(prevReceipt.seq)}` };
   }
   if (BigInt(receipt.seq) !== BigInt(prevReceipt.seq) + 1n) {
     return { rule: "3-chain-integrity", ok: false, detail: `SEQ GAP: ${prevReceipt.seq} -> ${receipt.seq}` };
@@ -114,6 +127,9 @@ export function checkCheckpointInclusion(
   /** hashes of all receipts fromSeq..=toSeq, in order */
   rangeHashes: Hex32[]
 ): RuleResult {
+  if (!U64_RE.test(checkpoint.fromSeq) || !U64_RE.test(checkpoint.toSeq) || !U64_RE.test(receipt.seq)) {
+    return { rule: "7-checkpoint-inclusion", ok: false, detail: "malformed seq in receipt or checkpoint range" };
+  }
   const from = BigInt(checkpoint.fromSeq);
   const to = BigInt(checkpoint.toSeq);
   const seq = BigInt(receipt.seq);

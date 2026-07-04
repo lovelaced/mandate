@@ -29,8 +29,16 @@ export async function createBulletinBatchWriter(pair: KeyringPair): Promise<Batc
   const signer = getPolkadotSigner(pair.publicKey, "Sr25519", (msg) => pair.sign(msg));
   const client = await CloudStorageClient.create({ environment: "paseo", signer });
   const ss58 = new (await import("@polkadot/keyring")).Keyring({ type: "sr25519" }).encodeAddress(pair.publicKey);
-  const auth = await client.checkAuthorization(ss58).catch(() => null);
-  if (auth && !auth.authorized) {
+  // Fail CLOSED (audit D4): if the auth check itself errors we must NOT proceed
+  // as if authorized — a down auth RPC would otherwise let the daemon believe
+  // it can store, then fail later at the point of anchoring evidence.
+  let auth;
+  try {
+    auth = await client.checkAuthorization(ss58);
+  } catch (e) {
+    throw new Error(`bulletin: could not check authorization for ${ss58} (${String(e).slice(0, 100)}) — refusing to start`);
+  }
+  if (!auth || !auth.authorized) {
     throw new Error(
       `bulletin: account ${ss58} is not authorized to store — run the authorization step in ops/RUNBOOK.md §5 first`
     );

@@ -53,21 +53,27 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const json = args.includes("--json");
 
+function usage(msg: string): never {
+  console.error(`mandated: ${msg}`);
+  process.exit(2);
+}
 function flag(name: string, dflt?: string): string {
   const i = args.indexOf(`--${name}`);
-  if (i >= 0 && args[i + 1]) return args[i + 1];
+  // reject a following token that is itself a flag (e.g. `--mandate --json`)
+  if (i >= 0 && args[i + 1] !== undefined && !args[i + 1].startsWith("--")) return args[i + 1];
+  if (i >= 0) usage(`--${name} needs a value`);
   if (dflt !== undefined) return dflt;
-  console.error(`mandated: missing --${name}`);
-  process.exit(2);
+  usage(`missing --${name}`);
 }
 function flagAll(name: string): string[] {
   const out: string[] = [];
   args.forEach((a, i) => {
-    if (a === `--${name}` && args[i + 1]) out.push(args[i + 1]);
+    if (a === `--${name}` && args[i + 1] && !args[i + 1].startsWith("--")) out.push(args[i + 1]);
   });
   return out;
 }
 function toPlanck(dec: string): bigint {
+  if (!/^\d+(\.\d+)?$/.test(dec)) usage(`amount "${dec}" must be a non-negative decimal like 0.5 or 20`);
   const [w, f = ""] = dec.split(".");
   return BigInt(w || "0") * 10_000_000_000n + BigInt((f + "0000000000").slice(0, 10));
 }
@@ -126,6 +132,11 @@ if (cmd === "up") {
     const id = BigInt(flag("mandate"));
     const hub = await ownerHub();
     await hub.setCaps(id, p.dailyCap, p.autoPerAction, p.askUnder, false, p.epochLenSec);
+    // Enforce the expiry and dead-man's-switch clauses the sentence prints —
+    // otherwise they'd be decorative (audit finding D2).
+    const nowSec = BigInt(Math.floor(Date.now() / 1000));
+    await hub.setExpiry(id, nowSec + BigInt(p.expiryDays) * 86_400n);
+    await hub.setHeartbeatEvery(id, p.heartbeatSec);
     const allowed = flagAll("allow");
     for (const a of allowed) await hub.setAllowlist(id, a as Hex, true);
     hub.destroy();
@@ -139,14 +150,21 @@ if (cmd === "up") {
     const auto = toPlanck(flag("auto"));
     const ask = toPlanck(flag("ask-under", flag("auto")));
     const daily = toPlanck(flag("daily"));
-    const epoch = BigInt(Number(flag("epoch-days", "1")) * 86_400);
+    const epochDays = Number(flag("epoch-days", "1"));
+    if (!Number.isInteger(epochDays) || epochDays < 1) usage("--epoch-days must be a whole number ≥ 1");
+    const epoch = BigInt(epochDays * 86_400);
     const hub = await ownerHub();
     await hub.setCaps(id, daily, auto, ask, false, epoch);
+    const expiryDays = Number(flag("expiry-days", "30"));
+    if (Number.isInteger(expiryDays) && expiryDays > 0) {
+      await hub.setExpiry(id, BigInt(Math.floor(Date.now() / 1000) + expiryDays * 86_400));
+    }
     for (const a of flagAll("allow")) await hub.setAllowlist(id, a as Hex, true);
     hub.destroy();
     const s = `Your agent can spend up to ${flag("auto")} per payment on its own.` +
       (ask > auto ? ` From ${flag("auto")} to ${flag("ask-under")} it asks your phone first.` : ` It can never ask for more.`) +
-      ` It can never spend more than ${flag("daily")} per ${flag("epoch-days", "1")} day(s), no matter what.`;
+      ` It can never spend more than ${flag("daily")} per ${epochDays} day(s), no matter what.` +
+      ` The mandate expires in ${expiryDays} days.`;
     emit({ ok: true, command: "rules", mandate: String(id), sentence: s });
     say(`\n  ${s}\n\nThat sentence is now enforced by the chain.`);
     process.exit(0);

@@ -69,6 +69,7 @@ contract MandateHub {
     mapping(uint64 => Checkpoint) public lastCheckpoint;
     mapping(uint64 => Checkpoint[]) private _checkpointHistory;
     mapping(uint64 => Dispute) public disputes;
+    mapping(uint64 => uint32) public openDisputes; // unresolved disputes per mandate
     mapping(uint64 => address) public arbiterOf; // owner-set arbiter, v1 centralization
     /// @notice ECDSA key that approval-band signatures recover to. Defaults to
     ///         the owner address, which works when the owner is itself an
@@ -90,6 +91,8 @@ contract MandateHub {
     event CapsSet(uint64 indexed id, uint128 capPerEpoch, uint128 autoCapPerAction, uint128 approvalCapPerAction, bool approveUnknownTargets, uint64 epochLen);
     event SessionKeyRotated(uint64 indexed id, address indexed oldKey, address indexed newKey);
     event Heartbeat(uint64 indexed id, uint64 at);
+    event ExpirySet(uint64 indexed id, uint64 expiry);
+    event HeartbeatConfigSet(uint64 indexed id, uint64 heartbeatEvery);
     event Paused(uint64 indexed id, address indexed by);
     event Unpaused(uint64 indexed id);
     event Revoked(uint64 indexed id, uint256 swept);
@@ -314,6 +317,24 @@ contract MandateHub {
         emit Heartbeat(id, uint64(block.timestamp));
     }
 
+    /// @notice Owner sets the mandate's expiry (unix seconds). Must be in the
+    ///         future. Lets `mandated rules` enforce the "expires in N days"
+    ///         clause it prints, rather than only at createMandate.
+    function setExpiry(uint64 id, uint64 expiry) external onlyOwner(id) {
+        if (expiry <= block.timestamp) revert BadParams();
+        mandates[id].expiry = expiry;
+        emit ExpirySet(id, expiry);
+    }
+
+    /// @notice Owner sets the dead-man's-switch interval (seconds; 0 disables).
+    ///         Resets lastHeartbeat so a fresh window starts now.
+    function setHeartbeatEvery(uint64 id, uint64 heartbeatEvery) external onlyOwner(id) {
+        Mandate storage m = mandates[id];
+        m.heartbeatEvery = heartbeatEvery;
+        m.lastHeartbeat = uint64(block.timestamp);
+        emit HeartbeatConfigSet(id, heartbeatEvery);
+    }
+
     function setArbiter(uint64 id, address arbiter) external onlyOwner(id) {
         if (arbiter == address(0)) revert BadParams();
         arbiterOf[id] = arbiter;
@@ -342,15 +363,23 @@ contract MandateHub {
         emit Unpaused(id);
     }
 
-    /// @notice Terminal. Sweeps remaining mandate funds and operator bond to owner.
+    /// @notice Terminal. Sweeps remaining mandate funds to the owner. The
+    ///         operator bond is NOT swept while disputes are open — otherwise an
+    ///         at-fault operator could revoke to rescue their slashable stake
+    ///         before `resolve` runs. Any unencumbered bond (no open disputes)
+    ///         is swept with the rest.
     function revoke(uint64 id) external onlyOwner(id) nonReentrant {
         Mandate storage m = mandates[id];
         if (m.revoked) revert MandateRevoked();
         m.revoked = true;
         m.paused = true;
-        uint256 swept = balanceOf[id] + m.operatorBond;
+        uint256 swept = balanceOf[id];
         balanceOf[id] = 0;
-        m.operatorBond = 0;
+        if (openDisputes[id] == 0) {
+            // no dispute can slash it — the bond is the owner's to reclaim
+            swept += m.operatorBond;
+            m.operatorBond = 0;
+        }
         emit Revoked(id, swept);
         if (swept > 0) {
             (bool ok,) = m.owner.call{value: swept}("");
@@ -363,11 +392,19 @@ contract MandateHub {
     /// @notice Permanence anchor for the receipt stream. Callable by session key
     ///         or owner; allowed even when paused or revoked so the final forced
     ///         checkpoint can always land.
+    /// @dev A single checkpoint may cover at most MAX_CHECKPOINT_SPAN sequence
+    ///      numbers, so a malicious session key cannot jump `toSeq` near
+    ///      2^64-1 and permanently brick the stream (the next fromSeq would
+    ///      overflow), nor "cover" an unbounded range of unpublished receipts
+    ///      in one commitment.
+    uint64 public constant MAX_CHECKPOINT_SPAN = 100_000;
+
     function checkpoint(uint64 id, bytes32 root, uint64 fromSeq, uint64 toSeq) external {
         Mandate storage m = mandates[id];
         if (msg.sender != m.sessionKey && msg.sender != m.owner) revert NotSessionKey();
         Checkpoint storage last = lastCheckpoint[id];
         if (!(toSeq > last.toSeq && fromSeq == last.toSeq + 1)) revert CheckpointNotMonotonic();
+        if (toSeq - fromSeq >= MAX_CHECKPOINT_SPAN) revert CheckpointNotMonotonic();
         Checkpoint memory cp = Checkpoint(root, fromSeq, toSeq, uint64(block.number));
         lastCheckpoint[id] = cp;
         _checkpointHistory[id].push(cp);
@@ -388,14 +425,16 @@ contract MandateHub {
         Mandate storage m = mandates[id];
         if (m.owner == address(0)) revert BadParams();
         if (m.revoked) revert MandateRevoked();
+        if (msg.value > type(uint128).max) revert BadParams();
         m.operatorBond += uint128(msg.value);
         emit Bonded(id, msg.sender, uint128(msg.value));
     }
 
     function challenge(uint64 id, uint64 seq, bytes32 receiptHash) external payable returns (uint64 cid) {
         if (mandates[id].owner == address(0)) revert BadParams();
-        if (msg.value == 0) revert BadParams();
+        if (msg.value == 0 || msg.value > type(uint128).max) revert BadParams();
         cid = nextDisputeId++;
+        openDisputes[id] += 1;
         disputes[cid] = Dispute({
             mandateId: id,
             challenger: msg.sender,
@@ -431,6 +470,7 @@ contract MandateHub {
         Mandate storage m = mandates[d.mandateId];
         if (msg.sender != arbiterOf[d.mandateId]) revert NotArbiter();
         d.resolved = true;
+        if (openDisputes[d.mandateId] > 0) openDisputes[d.mandateId] -= 1;
 
         uint128 moved;
         if (operatorAtFault) {
@@ -456,6 +496,12 @@ contract MandateHub {
 
     function ownerOf(uint64 id) external view returns (address) {
         return mandates[id].owner;
+    }
+
+    /// @notice Terminal state — a revoked mandate cannot receive deposits, so
+    ///         payers (e.g. TaskEscrow) must route funds to the owner instead.
+    function isRevoked(uint64 id) external view returns (bool) {
+        return mandates[id].revoked;
     }
 
     /// @notice Liveness as the executes see it (not counting caps/allowlist).

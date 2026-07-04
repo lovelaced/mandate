@@ -79,7 +79,7 @@ contract TaskEscrow {
         payable
         returns (uint64 taskId)
     {
-        if (msg.value == 0 || deadline <= block.timestamp) revert BadParams();
+        if (msg.value == 0 || msg.value > type(uint128).max || deadline <= block.timestamp) revert BadParams();
         taskId = nextTaskId++;
         Task storage t = tasks[taskId];
         t.poster = msg.sender;
@@ -92,14 +92,16 @@ contract TaskEscrow {
         emit TaskCreated(taskId, msg.sender, specHash, specCid, uint128(msg.value), deadline, disputeWindow);
     }
 
-    /// @notice Bind the task to a mandate. Caller must be the mandate's session
-    ///         key or the MandateHub itself (when routed via execute()). The
-    ///         mandate must be live — the leash extends to commerce.
+    /// @notice Bind the task to a mandate. The mandate's session key must call
+    ///         DIRECTLY — the earlier `msg.sender == address(hub)` relay path was
+    ///         removed because a hub-routed call cannot attest which mandate
+    ///         authorized it, letting one session key bind a task to an unrelated
+    ///         mandate (audit finding). The mandate must be live.
     function claim(uint64 taskId, uint64 mandateId) external {
         Task storage t = tasks[taskId];
         if (t.status != Status.Open) revert BadStatus();
         if (block.timestamp > t.deadline) revert DeadlinePassed();
-        if (msg.sender != hub.sessionKeyOf(mandateId) && msg.sender != address(hub)) revert NotClaimant();
+        if (msg.sender != hub.sessionKeyOf(mandateId)) revert NotClaimant();
         if (!hub.isLive(mandateId)) revert MandateNotLive();
         t.mandateId = mandateId;
         t.status = Status.Claimed;
@@ -110,7 +112,7 @@ contract TaskEscrow {
         Task storage t = tasks[taskId];
         if (t.status != Status.Claimed) revert BadStatus();
         if (block.timestamp > t.deadline) revert DeadlinePassed();
-        if (msg.sender != hub.sessionKeyOf(t.mandateId) && msg.sender != address(hub)) revert NotClaimant();
+        if (msg.sender != hub.sessionKeyOf(t.mandateId)) revert NotClaimant();
         t.receiptSeq = receiptSeq;
         t.receiptHash = receiptHash;
         t.evidenceCid = evidenceCid;
@@ -127,7 +129,22 @@ contract TaskEscrow {
         if (block.timestamp <= uint256(t.submittedAt) + t.disputeWindow) revert WindowOpen();
         t.status = Status.Released;
         emit TaskReleased(taskId, t.mandateId, t.reward);
-        hub.deposit{value: t.reward}(t.mandateId);
+        _payWorker(t.mandateId, t.reward);
+    }
+
+    /// @notice Pay the worker's mandate. A revoked mandate cannot receive a
+    ///         deposit (it would revert and strand the reward forever), so the
+    ///         funds go to that mandate's owner instead — the person who wound
+    ///         the agent down. Never lets earned work go unpaid.
+    function _payWorker(uint64 mandateId, uint128 amount) internal {
+        if (amount == 0) return;
+        if (hub.isRevoked(mandateId)) {
+            address owner = hub.ownerOf(mandateId);
+            (bool ok,) = owner.call{value: amount}("");
+            if (!ok) revert CallFailed();
+        } else {
+            hub.deposit{value: amount}(mandateId);
+        }
     }
 
     function dispute(uint64 taskId) external payable {
@@ -135,7 +152,7 @@ contract TaskEscrow {
         if (t.status != Status.Submitted) revert BadStatus();
         if (msg.sender != t.poster) revert NotPoster();
         if (block.timestamp > uint256(t.submittedAt) + t.disputeWindow) revert WindowClosed();
-        if (msg.value == 0) revert BadParams();
+        if (msg.value == 0 || msg.value > type(uint128).max) revert BadParams();
         t.posterBond = uint128(msg.value);
         t.status = Status.Disputed;
         emit TaskDisputed(taskId, uint128(msg.value));
@@ -157,7 +174,7 @@ contract TaskEscrow {
         } else {
             t.status = Status.ResolvedForWorker;
             emit TaskResolved(taskId, false);
-            hub.deposit{value: pot}(t.mandateId);
+            _payWorker(t.mandateId, uint128(pot));
         }
     }
 }

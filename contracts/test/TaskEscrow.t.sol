@@ -76,14 +76,36 @@ contract TaskEscrowTest is Test {
         escrow.claim(taskId, mandateId);
     }
 
-    function test_claim_viaMandateHubExecute() public {
+    // The hub-relay claim path was removed (a hub-routed call can't attest
+    // which mandate authorized it — cross-mandate binding). Claim must be a
+    // direct call from the mandate's session key.
+    function test_claim_viaHubRelayRejected() public {
         uint64 taskId = _post(1 days);
         vm.prank(ownerB);
         hub.setAllowlist(mandateId, address(escrow), true);
         vm.prank(sessionB);
+        // execute() succeeds but the inner claim reverts NotClaimant → the call
+        // bubbles up as a failed execution; the task stays Open (unbound).
+        vm.expectRevert();
         hub.execute(mandateId, address(escrow), 0, abi.encodeCall(TaskEscrow.claim, (taskId, mandateId)));
         (,,,,,, uint64 boundMandate,,,,,,) = escrow.tasks(taskId);
-        assertEq(boundMandate, mandateId);
+        assertEq(boundMandate, 0, "task must not be bound via the relay path");
+    }
+
+    // Reward is never stranded: if the worker's mandate is revoked before
+    // release, the reward pays the mandate's owner instead of reverting.
+    function test_reward_paysOwnerWhenMandateRevoked() public {
+        uint64 taskId = _post(1 days);
+        vm.prank(sessionB);
+        escrow.claim(taskId, mandateId);
+        vm.prank(sessionB);
+        escrow.submit(taskId, 41, keccak256("r"), "ev");
+        vm.prank(ownerB);
+        hub.revoke(mandateId); // worker winds the agent down
+        vm.warp(block.timestamp + 1 days + 1);
+        uint256 ownerBefore = ownerB.balance;
+        escrow.release(taskId); // must not revert
+        assertEq(ownerB.balance, ownerBefore + 3 ether, "reward paid to owner, not stranded");
     }
 
     function test_release_blockedWhileWindowOpen() public {

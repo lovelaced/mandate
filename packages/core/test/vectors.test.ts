@@ -10,7 +10,8 @@ import { canonicalize } from "../src/jcs.js";
 import { blake2b256, hashBody, hashCanonical } from "../src/hash.js";
 import { merkleRoot, verifyMerkleProof } from "../src/merkle.js";
 import { ready, verifyBodySig } from "../src/sign.js";
-import { verifyStream, checkCheckpointInclusion } from "../src/verify.js";
+import { verifyStream, checkCheckpointInclusion, checkSchema } from "../src/verify.js";
+import { verifyAnnouncementChain, type ReceiptAnn } from "../src/announce.js";
 import type { Manifest, Receipt, Checkpoint } from "../src/types.js";
 
 const specDir = new URL("../../../../spec/vectors/", import.meta.url);
@@ -121,4 +122,32 @@ test("checkpoint inclusion (rule 7, offline half)", () => {
   }
   const bad = { ...cp, root: ("0x" + "22".repeat(32)) as any };
   assert.equal(checkCheckpointInclusion(chain.receipts[0], bad, chain.hashes).ok, false);
+});
+
+// ---- audit regression tests ----
+
+test("Core1: prototype-pollution version names cannot bypass schema validation", () => {
+  for (const evil of ["toString", "constructor", "hasOwnProperty", "__proto__"]) {
+    const r = checkSchema({ v: evil, junk: true });
+    assert.equal(r.ok, false, `v="${evil}" must be rejected, not resolve to a prototype member`);
+  }
+});
+
+test("Core2: verifyStream returns a verdict (never throws) on a malformed seq", () => {
+  const receipts = chainCopy();
+  (receipts[2] as any).seq = "not-a-number";
+  const v = verifyStream(receipts);
+  assert.equal(v.ok, false);
+  // no throw = contract honored; some rule at that receipt fails
+  assert.ok(v.results.find((x) => x.seq === "not-a-number" || x.rules.some((rr) => !rr.ok)));
+});
+
+test("Core3: an announcement stream not starting at seq 1 is rejected (prefix suppression)", () => {
+  const anns = load<{ anns: ReceiptAnn[] }>("ann.json").anns;
+  const suppressed = anns.slice(2); // drop #1 and #2, present from #3
+  const v = verifyAnnouncementChain(suppressed);
+  assert.equal(v.ok, false);
+  assert.match(v.firstFailure!.detail, /does not start at seq 1|suppress/);
+  // full stream still verifies
+  assert.ok(verifyAnnouncementChain(anns).ok);
 });

@@ -27,15 +27,23 @@ export class Wal {
 
   constructor(private readonly path: string) {
     if (existsSync(path)) {
-      for (const line of readFileSync(path, "utf8").split("\n")) {
-        if (!line.trim()) continue;
-        const rec = JSON.parse(line);
-        if (rec.op === "ack") {
-          this.acked.add(rec.seq);
-        } else {
-          this.records.push(rec as WalRecord);
+      const lines = readFileSync(path, "utf8").split("\n");
+      lines.forEach((line, i) => {
+        if (!line.trim()) return;
+        let rec: { op?: string; seq?: string } & WalRecord;
+        try {
+          rec = JSON.parse(line);
+        } catch {
+          // fsync-per-record means only the LAST line can be torn by a crash —
+          // exactly the durability case a WAL must tolerate. Drop a trailing
+          // unparseable record; a corrupt interior line is a real corruption.
+          const isLast = lines.slice(i + 1).every((l) => !l.trim());
+          if (isLast) return;
+          throw new Error(`WAL corrupt at interior line ${i + 1} of ${path}`);
         }
-      }
+        if (rec.op === "ack") this.acked.add(rec.seq!);
+        else this.records.push(rec as WalRecord);
+      });
     }
     this.fd = openSync(path, "a");
   }
