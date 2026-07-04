@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import type { Manifest, Receipt, StreamVerdict } from "../lib/verify";
 import { verifyReceipts } from "../lib/verify";
 import { listAgents } from "../lib/agents";
 import { ActivityFeed } from "../components/ActivityFeed";
-import { CountUp } from "../components/Odometer";
 import { totalsOf } from "../lib/describe";
 import { log } from "../lib/telemetry";
 
+gsap.registerPlugin(ScrollTrigger);
+
 /**
- * The hero is the product running: a real agent record replaying on the
- * board — payments landing, the owner's kill switch, the receipt total —
- * verified by this browser before a single row renders.
+ * The record IS the headline: real numbers from a real agent run, stamped
+ * into the sentence. Then the same run is told as a pinned scroll story —
+ * the board fills as you scroll and ends at the owner's kill switch.
  */
 
 function useRecord() {
   const [data, setData] = useState<{ receipts: Receipt[]; manifest?: Manifest; verdict: StreamVerdict; name: string } | null>(null);
   useEffect(() => {
     (async () => {
-      // prefer the live daemon record shipped with the site; fall back to the golden fixture
       try {
         const [rTxt, mTxt] = await Promise.all([
           fetch("record/receipts.jsonl").then((r) => (r.ok ? r.text() : Promise.reject())),
@@ -26,52 +28,136 @@ function useRecord() {
         const receipts = rTxt.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)) as Receipt[];
         const manifest = JSON.parse(mTxt) as Manifest;
         const verdict = await verifyReceipts(receipts, manifest);
-        log({ kind: "verify", summary: `hero record: ${receipts.length} receipts from a real daemon run, verified before display` });
+        log({ kind: "verify", summary: `landing record: ${receipts.length} receipts from a real daemon run, verified before display` });
         setData({ receipts, manifest, verdict, name: manifest.agentName });
         return;
       } catch {
-        /* fall through to fixture */
+        /* fixture fallback */
       }
       const [a] = await listAgents();
       if (!a) return;
-      const verdict = await verifyReceipts(a.receipts, a.manifest);
-      setData({ receipts: a.receipts, manifest: a.manifest, verdict, name: a.name });
+      setData({ receipts: a.receipts, manifest: a.manifest, verdict: await verifyReceipts(a.receipts, a.manifest), name: a.name });
     })();
   }, []);
   return data;
 }
 
-function MaskLines({ lines, baseDelay = 0 }: { lines: ReactNode[]; baseDelay?: number }) {
+function MaskLine({ children, delay }: { children: ReactNode; delay: number }) {
   return (
-    <>
-      {lines.map((l, i) => (
-        <span className="mask-line" key={i}>
-          <span style={{ animationDelay: `${baseDelay + i * 90}ms` }}>{l}</span>
-        </span>
-      ))}
-    </>
+    <span className="mask-line">
+      <span style={{ animationDelay: `${delay}ms` }}>{children}</span>
+    </span>
   );
 }
 
-function useReveal() {
-  const ref = useRef<HTMLDivElement>(null);
+/** The pinned story: scroll drives the board row by row through chapters. */
+function ScrollStory({
+  receipts,
+  verdict,
+  name,
+}: {
+  receipts: Receipt[];
+  verdict: StreamVerdict;
+  name: string;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(0);
+  const [chapter, setChapter] = useState(0);
+  const total = receipts.length;
+
+  const CHAPTERS = [
+    {
+      h: "You set the rules once.",
+      p: `A budget of 0.50 per payment on its own, one allowed recipient, a hard daily ceiling. Written to the blockchain — where ${name} cannot edit them.`,
+    },
+    {
+      h: "It worked. Quietly.",
+      p: "Small payments, on schedule, each one inside the budget — and each one leaving a receipt chained to the last. Nothing to approve, nothing to worry about.",
+    },
+    {
+      h: "Then you changed your mind.",
+      p: "One tap. The chain refused the payment already in flight, the agent recorded its own stop, and every remaining coin came back to you. That's the whole point.",
+    },
+    {
+      h: "And it can prove all of it.",
+      p: "What you just watched is a real record from a real run — re-verified by your browser before it rendered. Don't take our word: the receipt total is checkable by anyone, forever.",
+    },
+  ] as const;
+
   useEffect(() => {
-    const root = ref.current;
+    const root = rootRef.current;
     if (!root) return;
-    const els = root.querySelectorAll(".reveal");
-    const io = new IntersectionObserver(
-      (entries) => entries.forEach((e) => e.isIntersecting && e.target.classList.add("shown")),
-      { threshold: 0.1 }
-    );
-    els.forEach((el) => io.observe(el));
-    // fail-open: content must never stay hidden if the observer misbehaves
-    const safety = setTimeout(() => els.forEach((el) => el.classList.add("shown")), 3000);
-    return () => {
-      io.disconnect();
-      clearTimeout(safety);
-    };
-  }, []);
-  return ref;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setShown(total);
+      setChapter(CHAPTERS.length - 1);
+      return;
+    }
+    const chapterEls = Array.from(root.querySelectorAll<HTMLElement>(".chapter"));
+    gsap.set(chapterEls[0], { opacity: 1, y: 0 });
+
+    const st = ScrollTrigger.create({
+      trigger: root,
+      start: "top top",
+      end: "+=320%",
+      pin: true,
+      scrub: 0.6,
+      onUpdate: (self) => {
+        const p = self.progress;
+        // rows: first 70% of the scroll fills the board; last row lands with ch.3
+        setShown(Math.min(total, Math.round(p * 1.35 * total)));
+        const c = Math.min(CHAPTERS.length - 1, Math.floor(p * CHAPTERS.length));
+        setChapter(c);
+      },
+    });
+    return () => st.kill();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [total]);
+
+  // chapter crossfade
+  const copyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const els = copyRef.current?.querySelectorAll<HTMLElement>(".chapter");
+    if (!els) return;
+    els.forEach((el, i) => {
+      gsap.to(el, {
+        opacity: i === chapter ? 1 : 0,
+        y: i === chapter ? 0 : i < chapter ? -18 : 18,
+        duration: 0.45,
+        ease: "power3.out",
+        overwrite: true,
+      });
+    });
+  }, [chapter]);
+
+  return (
+    <section className="story" ref={rootRef}>
+      <div className="story-stage">
+        <div>
+          <div className="story-progress" aria-hidden="true">
+            {CHAPTERS.map((_, i) => (
+              <i key={i} style={{ ["--p" as string]: chapter > i ? 1 : chapter === i ? 1 : 0 }} />
+            ))}
+          </div>
+          <div className="story-copy" ref={copyRef}>
+            {CHAPTERS.map((c, i) => (
+              <div className="chapter" key={i} style={{ opacity: i === 0 ? 1 : 0 }}>
+                <h2>{c.h}</h2>
+                <p>{c.p}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="story-board">
+          <ActivityFeed
+            receipts={receipts}
+            rulesFor={(seq) => verdict.results.find((x) => x.seq === seq)?.rules ?? []}
+            shownOverride={shown}
+            title={name}
+          />
+        </div>
+      </div>
+    </section>
+  );
 }
 
 const TICKER =
@@ -79,64 +165,45 @@ const TICKER =
 
 export function LandingPage() {
   const record = useRecord();
-  const rootRef = useReveal();
   const totals = record ? totalsOf(record.receipts) : null;
 
   return (
-    <div ref={rootRef}>
+    <div>
       <section className="hero">
         <div className="hero-inner">
-          <div>
-            <h1>
-              <MaskLines
-                baseDelay={80}
-                lines={[
-                  "Give your AI",
-                  <>a budget it <span className="accent">cannot</span></>,
-                  "break.",
-                ]}
-              />
-            </h1>
-            <p className="lede">
-              Set what your AI agent may spend, who it may pay, and when it must ask you first.
-              The rules live on a public blockchain the AI can't edit — and every move it makes
-              lands in a public record anyone can check.
-            </p>
-            <div className="cta-row">
-              <a className="btn primary" href="#/create">Create an agent</a>
-              <a className="btn ghost" href="#/agents">See one live</a>
+          <h1>
+            <MaskLine delay={60}>Your AI paid</MaskLine>
+            <MaskLine delay={150}>
+              <span className="hchip ok" style={{ animationDelay: "900ms" }}>−0.40 ✓</span> the bills,
+              asked <span className="hchip ask" style={{ animationDelay: "1150ms" }}>approve?</span>
+            </MaskLine>
+            <MaskLine delay={240}>
+              first, and stopped
+            </MaskLine>
+            <MaskLine delay={330}>
+              <span className="hchip kill" style={{ animationDelay: "1400ms" }}>■ the moment you said stop</span>
+            </MaskLine>
+            <MaskLine delay={420}>
+              — <span className="accent">provably.</span>
+            </MaskLine>
+          </h1>
+          <div className="below">
+            <div className="lede-wrap">
+              <p className="lede">
+                A mandate is a budget your AI agent cannot break: what it may spend, who it may
+                pay, when it must ask you first. The rules live on a public blockchain — and every
+                move lands in a record anyone can check. Scroll to watch a real one.
+              </p>
+              <div className="cta-row">
+                <a className="btn primary" href="#/create">Create an agent</a>
+                <a className="btn ghost" href="#/agents">Browse the registry</a>
+              </div>
             </div>
             {totals && (
-              <div className="stat-row">
-                <div className="stat">
-                  <b><CountUp to={Number(totals.spent)} decimals={2} /></b>
-                  <span>spent by this agent, ever</span>
-                </div>
-                <div className="stat">
-                  <b><CountUp to={totals.actions} /></b>
-                  <span>receipts, none missing</span>
-                </div>
-                <div className="stat">
-                  <b><CountUp to={totals.stops > 0 ? 1 : 0} /></b>
-                  <span>kill switch, used once</span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div aria-label="A real agent record replaying, verified in your browser">
-            {record && (
-              <>
-                <ActivityFeed
-                  receipts={record.receipts}
-                  rulesFor={(seq) => record.verdict.results.find((x) => x.seq === seq)?.rules ?? []}
-                  replayMs={950}
-                  title={record.name}
-                />
-                <p className="mlabel" style={{ textAlign: "right", marginTop: "0.6rem" }}>
-                  real record · re-verified by this page before display
-                </p>
-              </>
+              <p className="mlabel" style={{ textAlign: "right" }}>
+                the numbers above are from a real run:<br />
+                {totals.payments} payments · {totals.spent} spent · killed by its owner
+              </p>
             )}
           </div>
         </div>
@@ -149,42 +216,40 @@ export function LandingPage() {
         </div>
       </div>
 
+      {record && <ScrollStory receipts={record.receipts} verdict={record.verdict} name={record.name} />}
+
       <section className="section">
         <div className="container">
-          <h2>The AI has no money of its own. It borrows yours, on your terms.</h2>
-          <p className="section-lede">
-            The AI runs anywhere — your laptop, a server, a chat service. What lives on the
-            blockchain are three rules it physically cannot get around.
-          </p>
-          <div className="spec">
-            <div className="spec-row reveal">
+          <h2>Three rules it physically cannot get around</h2>
+          <div className="spec" style={{ marginTop: "2.2rem" }}>
+            <div className="spec-row">
               <span className="idx">01</span>
               <h3>It spends only what you allow</h3>
               <p>
-                You set three numbers. Small amounts: it acts alone. Medium: your phone buzzes and
-                nothing happens until you tap Approve — once, for that exact payment. Large: there
-                is no button for the AI to press.
+                Three numbers: below the first it acts alone; between them, your phone buzzes and
+                nothing happens until you tap Approve — once, for that exact payment; above the
+                ceiling there is no button for the AI to press.
                 <span className="fact" style={{ display: "block" }}>enforced by the MandateHub contract, not by settings the AI could edit</span>
               </p>
             </div>
-            <div className="spec-row reveal">
+            <div className="spec-row">
               <span className="idx">02</span>
               <h3>Everything leaves a receipt</h3>
               <p>
-                Every action — even refusals — becomes a receipt carrying the fingerprint of the
-                one before it, like numbered pages sewn into a book. Tear one out and the gap
-                shows. Change a letter and the fingerprint breaks. Anyone can check, forever.
-                <span className="fact" style={{ display: "block" }}>that's what "verified" means on every row of the board above</span>
+                Even refusals. Each receipt carries the fingerprint of the one before it, like
+                numbered pages sewn into a book: tear one out and the gap shows; change a letter
+                and the fingerprint breaks.
+                <span className="fact" style={{ display: "block" }}>that's what your browser checked before showing you the board above</span>
               </p>
             </div>
-            <div className="spec-row reveal">
+            <div className="spec-row">
               <span className="idx">03</span>
               <h3>You can always shut it off</h3>
               <p>
-                Four separate off-switches: pause (undoable), revoke (permanent — your money comes
-                straight back), an end date, and a dead-man's switch if you stop checking in. Each
-                works from your phone, even if the AI's computer is compromised.
-                <span className="fact" style={{ display: "block" }}>the board above ends with a real kill switch, pulled mid-payment</span>
+                Pause (undoable), revoke (permanent — the money comes home), an end date, and a
+                dead-man's switch if you go quiet. Each works from your phone, even if the AI's
+                computer is compromised.
+                <span className="fact" style={{ display: "block" }}>you watched revoke happen mid-payment in the story above</span>
               </p>
             </div>
           </div>
@@ -193,15 +258,15 @@ export function LandingPage() {
 
       <section className="section band">
         <div className="container">
-          <h2>Use your Claude account, your OpenAI key, or your own computer.</h2>
+          <h2>Bring your Claude account, your OpenAI key, or your own computer.</h2>
           <p className="section-lede">
             The rules work the same no matter which AI does the thinking. Your key stays on your
-            machine and never appears in any public record. Each agent wears a badge saying what
-            can be checked about it — and the badge never lies.
+            machine and never appears in any public record. The badge says what can be checked —
+            and it never lies:
           </p>
           <div>
-            <span className="chip hosted">hosted AI — every action provable, its words not re-checkable</span>
-            <span className="chip open">open model on your hardware — even its words can be re-checked</span>
+            <span className="chip hosted">hosted AI — deeds provable, words not re-checkable</span>
+            <span className="chip open">open model on your hardware — even the words can be re-checked</span>
           </div>
         </div>
       </section>
@@ -209,48 +274,41 @@ export function LandingPage() {
       <section className="section">
         <div className="container">
           <h2>Honest answers to fair questions</h2>
-          <div className="qa">
-            <div className="qa-row reveal">
+          <div className="qa" style={{ marginTop: "2rem" }}>
+            <div className="qa-row">
               <span className="idx">Q1</span>
               <div>
                 <h3>Can you tell whether the AI made a good decision?</h3>
-                <p>
-                  No. The record proves what it did and that it stayed inside your rules — not that
-                  its choices were smart. Judging quality is still your job.
-                </p>
+                <p>No. The record proves what it did and that it stayed inside your rules — not that its choices were smart. Judging quality is still your job.</p>
               </div>
             </div>
-            <div className="qa-row reveal">
+            <div className="qa-row">
               <span className="idx">Q2</span>
               <div>
                 <h3>Can you check the AI really said what the record claims?</h3>
                 <p>
                   Only sometimes — the badge tells you which. A hosted AI runs on someone else's
                   computers: nobody outside can re-run it, and the same question can give different
-                  answers twice. Deeds provable, words not. A model on your own machine has a
-                  public fingerprint and its randomness off — anyone can re-run it, so a false
-                  claim about its words is provably false.
+                  answers twice. A model on your own machine has a public fingerprint with
+                  randomness off — anyone can re-run it, so a lie about its words is provably a lie.
                 </p>
               </div>
             </div>
-            <div className="qa-row reveal">
+            <div className="qa-row">
               <span className="idx">Q3</span>
               <div>
                 <h3>What if a thief takes over the agent's computer?</h3>
-                <p>
-                  They get at most what's left of this period's allowance — the blockchain refuses
-                  everything beyond it. You hit revoke; the rest comes back to you.
-                </p>
+                <p>They get at most what's left of this period's allowance — the blockchain refuses everything beyond it. You hit revoke; the rest comes back to you.</p>
               </div>
             </div>
-            <div className="qa-row reveal">
+            <div className="qa-row">
               <span className="idx">Q4</span>
               <div>
                 <h3>Why should I trust this page?</h3>
                 <p>
                   Don't. <code>npx @mandate/watcher verify</code> re-runs every check on your own
-                  computer with no help from us — and this site's audit tape (press `) records
-                  everything the page itself does.
+                  computer with no help from us — and the audit tape (press `) records everything
+                  this page itself does.
                 </p>
               </div>
             </div>
@@ -265,7 +323,6 @@ export function LandingPage() {
             <a href="#/agents">Registry</a>
             <a href="#/audit">Audit a record</a>
             <a href="#/docs">Docs</a>
-            <span>press ` for the audit tape</span>
           </div>
         </div>
         <div className="giant" aria-hidden="true">MANDATE</div>

@@ -16,18 +16,22 @@ export function ActivityFeed({
   title,
   showTotals = true,
   showRollup = true,
+  shownOverride,
 }: {
   receipts: Receipt[];
   rulesFor?: (seq: string) => RuleResult[];
   /** >0: rows appear one by one, this many ms apart */
   replayMs?: number;
+  /** externally driven row count (scroll-told stories); disables replay */
+  shownOverride?: number;
   title?: string;
   showTotals?: boolean;
   showRollup?: boolean;
 }) {
   const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const replay = replayMs > 0 && !reduced;
-  const [shown, setShown] = useState(replay ? 0 : receipts.length);
+  const replay = replayMs > 0 && !reduced && shownOverride === undefined;
+  const [shownState, setShown] = useState(replay ? 0 : receipts.length);
+  const shown = shownOverride !== undefined ? shownOverride : shownState;
 
   useEffect(() => {
     if (!replay) {
@@ -47,6 +51,7 @@ export function ActivityFeed({
   const visible = receipts.slice(0, shown);
   const totals = useMemo(() => totalsOf(visible), [visible]);
   const done = shown >= receipts.length;
+  const anyActivity = shownOverride === undefined || shownOverride > 0;
   const finalRow = visible.length > 0 ? describe(visible[visible.length - 1]) : null;
 
   let lastDay = "";
@@ -55,8 +60,8 @@ export function ActivityFeed({
       <div className="board-head">
         <span className="who">{title ?? "Agent activity"}</span>
         <span className="live">
-          {!done && replay ? <span className="pulse" aria-hidden="true" /> : null}
-          {done ? "record complete" : replay ? "live" : ""}
+          {!done && (replay || shownOverride !== undefined) && anyActivity ? <span className="pulse" aria-hidden="true" /> : null}
+          {done ? "record complete" : (replay || shownOverride !== undefined) && anyActivity ? "live" : ""}
         </span>
       </div>
 
@@ -69,7 +74,7 @@ export function ActivityFeed({
             </>
           ) : (
             <>
-              <b>{done ? "All quiet." : "Working."}</b> {totals.payments} payments ·{" "}
+              <b>{done ? "All quiet." : anyActivity ? "Working." : "Waking up."}</b> {totals.payments} payments ·{" "}
               <Odometer value={totals.spent} /> spent
               {totals.approved > 0 ? ` · ${totals.approved} approved by you` : ""}
               {totals.stops > 0 ? ` · stopped by you` : ""}
@@ -84,7 +89,7 @@ export function ActivityFeed({
           const day = dayOf(r);
           const header = day !== lastDay ? day : null;
           lastDay = day;
-          const isNow = replay && !done && i === visible.length - 1;
+          const isNow = (replay || shownOverride !== undefined) && !done && i === visible.length - 1;
           const rules = rulesFor?.(r.seq) ?? [];
           const allOk = rules.length > 0 && rules.every((x) => x.ok);
           const anyFail = rules.some((x) => !x.ok);
@@ -94,7 +99,7 @@ export function ActivityFeed({
               header={header}
               v={v}
               isNow={isNow}
-              animate={replay || undefined}
+              animate={(replay || shownOverride !== undefined) || undefined}
               time={timeOf(r)}
               rules={rules}
               verified={anyFail ? "fail" : allOk ? "ok" : "none"}
@@ -146,11 +151,9 @@ function FeedRow({
         </span>
         <span className="meta">
           {v.prov === "approved" && <span className="prov approved">you approved</span>}
-          {v.prov === "auto" && <span className="prov">auto</span>}
           {v.prov === "stopped" && <span className="prov stopped">you stopped it</span>}
           <span>{time}</span>
-          {verified === "ok" && <span style={{ color: "var(--money-in)" }}>verified</span>}
-          {verified === "fail" && <span style={{ color: "var(--fail)", fontWeight: 600 }}>CHECK FAILED</span>}
+          {verified === "fail" && <span style={{ color: "var(--fail)", fontWeight: 600 }}>check failed</span>}
         </span>
         {rules.length > 0 && (
           <details className="evidence">

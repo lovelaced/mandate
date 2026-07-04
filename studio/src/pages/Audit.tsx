@@ -86,11 +86,11 @@ export function AuditPage({ query }: { query: URLSearchParams }) {
 
       {receipts && verdict && (
         <>
-          <p style={{ fontWeight: 600, margin: "1.6rem 0 0.8rem" }}>
-            {verdict.ok
-              ? `${manifest?.agentName ?? "This agent"}: every receipt is genuine, in order, and untampered${manifest ? " — and matches its rulebook" : ""}.`
-              : `This record fails at receipt ${verdict.firstFailure!.seq}.`}
-          </p>
+          {verdict.ok && manifest && (
+            <p style={{ color: "var(--ink-3)", fontSize: "0.88rem", margin: "1.4rem 0 0.8rem" }}>
+              Every receipt matches the rulebook of {manifest.agentName}.
+            </p>
+          )}
           {chainBroken && (
             <div className="banner-break">
               THIS RECORD IS BROKEN at receipt {verdict.firstFailure!.seq}: {verdict.firstFailure!.detail} —

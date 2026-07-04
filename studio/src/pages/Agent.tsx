@@ -31,14 +31,7 @@ export function AgentPage({ agentKey }: { agentKey: string }) {
   return (
     <div className="container page" style={{ maxWidth: "56rem" }}>
       <h1>{agent.manifest.agentName}</h1>
-      <p className="lede" style={{ marginBottom: "0.8rem" }}>
-        {verdict
-          ? verdict.ok
-            ? `Every one of its ${agent.receipts.length} receipts is genuine, in order, and untampered — your browser just checked.`
-            : `This record fails verification at receipt ${verdict.firstFailure!.seq}.`
-          : "Verifying…"}
-      </p>
-      <p style={{ margin: "0 0 1.6rem" }}>
+      <p style={{ margin: "0.4rem 0 1.6rem" }}>
         <span className={`pill ${agent.manifest.model.mode === "open-pinned" ? "ok" : ""}`}>
           {agent.manifest.model.mode === "open-pinned"
             ? `open model (${agent.manifest.model.id}) — even its words can be re-checked`
@@ -65,10 +58,8 @@ export function AgentPage({ agentKey }: { agentKey: string }) {
       )}
 
       <p style={{ color: "var(--ink-3)", fontSize: "0.85rem", maxWidth: "62ch", marginTop: "2rem" }}>
-        This page can't check whether the AI's decisions were any good — and for hosted AIs,
-        whether the words are exactly what the model said. One thing needs no checking: the agent
-        has no money or power outside these rules, so an action that isn't in this record didn't
-        happen. Verify without trusting this site:{" "}
+        An action that isn't in this record didn't happen — the agent has no money or power
+        outside these rules. Check it without trusting this site:{" "}
         <code>npx @mandate/watcher verify --agent {agent.key.slice(0, 10)}…</code>
       </p>
     </div>
