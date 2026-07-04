@@ -15,8 +15,8 @@ export function RegistryPage() {
       <span className="eyebrow">Public registry</span>
       <h1>Every agent, on the record</h1>
       <p className="lede">
-        No login, no permission needed. Each entry is a live, verifiable stream — open one and
-        your browser re-checks every signature and every link in its chain.
+        No login, no permission needed. Open any agent and your own browser re-checks its whole
+        history — every receipt, every fingerprint — before showing it to you.
       </p>
       {agents === null && <p className="mono">consulting the registry…</p>}
       {agents?.length === 0 && (
@@ -28,11 +28,11 @@ export function RegistryPage() {
         <table className="registry">
           <thead>
             <tr>
-              <th>Instrument</th>
+              <th>Seal</th>
               <th>Agent</th>
               <th>Brain</th>
               <th>Receipts</th>
-              <th>Standing</th>
+              <th>Status</th>
             </tr>
           </thead>
           <tbody>
@@ -55,7 +55,7 @@ export function RegistryPage() {
                   <div className="addr" style={{ marginTop: "0.3rem" }}>{a.manifest.model.id}</div>
                 </td>
                 <td className="mono">{a.receipts.length}</td>
-                <td><span className="badge live">verifiable</span></td>
+                <td><span className="badge live">checks out</span></td>
               </tr>
             ))}
           </tbody>

@@ -53,18 +53,18 @@ export function AgentPage({ agentKey }: { agentKey: string }) {
       <p style={{ margin: "1.2rem 0 0" }}>
         <span className={`badge ${agent.manifest.model.mode === "open-pinned" ? "pinned" : "hosted"}`}>
           {agent.manifest.model.mode === "open-pinned"
-            ? `open weights (${agent.manifest.model.id}) — divergence is challengeable`
-            : `hosted model (${agent.manifest.model.id}) — actions verified, outputs not re-executable`}
+            ? `open model (${agent.manifest.model.id}) — even its words can be re-checked`
+            : `hosted AI (${agent.manifest.model.id}) — actions provable, words not re-checkable`}
         </span>{" "}
         <span className={`badge ${agent.manifest.authMode === "alias" ? "approved" : "keymode"}`}>
-          {agent.manifest.authMode === "alias" ? "one unique human" : "key-mode — no personhood proof"}
+          {agent.manifest.authMode === "alias" ? "owner proven to be one real person" : "owner not proven to be one real person"}
         </span>
       </p>
 
       {chainBroken && (
         <div className="banner-break">
-          ⚠ CHAIN BROKEN at receipt {verdict!.firstFailure!.seq}: {verdict!.firstFailure!.detail} — this
-          record has been tampered with or censored. Do not trust it.
+          ⚠ THIS RECORD IS BROKEN at receipt {verdict!.firstFailure!.seq}: {verdict!.firstFailure!.detail} —
+          a receipt has been removed or altered. Do not trust this agent.
         </div>
       )}
 
@@ -81,10 +81,12 @@ export function AgentPage({ agentKey }: { agentKey: string }) {
       </div>
 
       <footer className="footer-honesty">
-        What this page does <em>not</em> verify: whether the outputs were any good, and — for
-        hosted models — whether the stated output is what the model really said. The agent has no
-        authority outside its mandate; an action that never touched it cannot exist on-chain.
-        That's the design. Check all of this without us:&nbsp;
+        What this page checks: that every receipt is genuine, in order, and untampered. What it
+        can't check: whether the AI's decisions were any good — and, for hosted AIs, whether the
+        words in a receipt are exactly what the model said (nobody outside the provider can re-run
+        it to compare). One thing needs no checking at all: the agent has no money or power outside
+        these rules, so an action that isn't in this record didn't happen. Verify it all without
+        trusting this website:&nbsp;
         <code>npx @mandate/watcher verify --agent {agent.key.slice(0, 10)}…</code>
       </footer>
     </div>

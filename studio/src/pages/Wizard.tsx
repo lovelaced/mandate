@@ -6,35 +6,35 @@
 const STEPS: { title: string; body: string; fact?: string }[] = [
   {
     title: "Connect",
-    body: "Your Polkadot identity, your funds, nothing else — no email, no account, no password. Browsing never needs this; you connect at the first signature, not at the door.",
+    body: "Scan once with the Polkadot app on your phone — no email, no account, no password. You only connect when something needs your signature, never just to look around.",
   },
   {
     title: "Pick what it does",
-    body: "Start from a template — a DCA buyer, a treasury sentinel, a task worker — then make it yours. The full instructions your agent runs on are printed here and stay public forever. Nothing is summarized away.",
-    fact: "the system prompt is part of the public constitution",
+    body: "Start from a ready-made job — buy a little crypto every week, keep watch over a shared wallet, take on paid tasks — then make it yours. The exact instructions your agent will follow are printed in full, and they stay public forever.",
+    fact: "its instructions are part of its public rulebook — nothing is hidden",
   },
   {
     title: "Choose the brain",
-    body: "Paste an Anthropic or OpenAI key, point at your own endpoint, or pick a local model. Your key is written into one file you download and nowhere else — this page keeps no copy, and the audit tape proves the absence.",
-    fact: "keys never appear on any chain, in any receipt, or in any log",
+    body: "Paste the Claude or OpenAI key you already have, point at your own server, or pick a free model to run at home. Your key is written into one file that you download — this page keeps no copy, and the audit tape proves it sent nothing anywhere.",
+    fact: "your key never appears in any public record, ever",
   },
   {
     title: "Set the leash",
-    body: "One slider, one sentence: “Your agent can spend up to 0.5 on its own. From 0.5 to 20 it asks your phone first. It can never spend more than 25 a day, no matter what.” The sentence is the contract.",
-    fact: "enforced by MandateHub on-chain, not by settings the agent can edit",
+    body: "One slider, one sentence: “Your agent can spend up to 0.5 on its own. From 0.5 to 20 it asks your phone first. It can never spend more than 25 a day, no matter what.” That sentence becomes the rule — literally.",
+    fact: "the blockchain enforces these numbers; the AI cannot change them",
   },
   {
-    title: "Sign the constitution",
-    body: "Review the full document — the model, the rules, the instructions — and sign twice: once to publish it permanently, once to create the mandate that binds your agent to it. Change one letter later and the binding visibly breaks.",
+    title: "Sign the rulebook",
+    body: "Read the whole thing — which brain, which rules, which instructions — then sign twice: once to publish it permanently, once to bind your agent to it. If anyone changes a single letter later, the seal visibly breaks.",
   },
   {
     title: "Bring it to life",
-    body: "One command on any machine you trust. The agent pairs with your phone, takes its first heartbeat, and its public page — this site, no login — flips to alive.",
+    body: "Copy one command onto any computer you trust and run it. The agent pairs with your phone, takes its first heartbeat, and its public page — on this site, no login — flips to alive.",
     fact: "npx mandated up --mandate <id>",
   },
   {
     title: "Learn to distrust us",
-    body: "The last screen hands you the commands that verify everything you just created — the mandate on-chain, the constitution's fingerprint, the live receipt stream — with no help from this app.",
+    body: "The last screen hands you the commands that double-check everything you just made — the rules, the rulebook's fingerprint, the live record — using only your own computer, with no help from this website.",
     fact: "npx @mandate/watcher verify",
   },
 ];
@@ -43,10 +43,10 @@ export function WizardPage() {
   return (
     <div className="container page formsheet">
       <span className="eyebrow">Application · Form M-1</span>
-      <h1>Issue a mandate</h1>
+      <h1>Set up your agent</h1>
       <p className="lede">
-        Fifteen minutes from a fresh browser to a live agent anyone can audit. Seven sections,
-        two signatures, nothing hidden deeper than one click.
+        Fifteen minutes from a fresh browser to a working AI agent that anyone can check up on.
+        Seven short sections, two signatures, nothing hidden deeper than one click.
       </p>
       {STEPS.map((s, i) => (
         <section className="wizard-step" key={s.title}>

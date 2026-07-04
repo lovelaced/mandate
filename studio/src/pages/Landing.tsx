@@ -43,9 +43,10 @@ export function LandingPage() {
               Your AI agent, on a leash you can <em>prove</em> — and cut.
             </h1>
             <p className="lede">
-              A Mandate is permission with edges: how much your agent may spend, who it may pay,
-              when it must ask you first, and when it dies. The rules live on Polkadot where the
-              agent can't rewrite them — and every action leaves a receipt anyone can check.
+              A mandate is a short list of rules your AI helper cannot break: how much it can
+              spend, who it can pay, when it must ask you first, and when it switches off. The
+              rules live on a public blockchain — a computer the AI can't edit — and everything it
+              does is written into a public record that anyone can check, no account needed.
             </p>
             <div className="cta-row">
               <a className="btn primary" href="#/create">Create an agent</a>
@@ -75,42 +76,45 @@ export function LandingPage() {
 
       <section className="section">
         <div className="container">
-          <span className="eyebrow">The instrument</span>
-          <h2>No agent holds authority. It borrows yours.</h2>
+          <span className="eyebrow">How it works</span>
+          <h2>The AI has no money and no power of its own. It borrows yours — on your terms.</h2>
           <p className="section-lede">
-            The AI runs wherever you choose — your laptop, your server, a hosted model. What lives
-            on the chain is the leash. Three clauses, enforced by contract, not by promise:
+            The AI itself runs anywhere you like: your laptop, a server, a chat service. What
+            lives on the blockchain are three rules it physically cannot get around:
           </p>
           <div className="clauses">
             <div className="clause">
               <span className="cno">§1</span>
-              <h3>The mandate</h3>
+              <h3>It spends only what you allow</h3>
               <p>
-                Spending caps, a list of allowed recipients, and an expiry date. Below your
-                threshold it acts alone; above it, your phone buzzes and your signature — for that
-                exact action, once — is required. Beyond the ceiling there is no path at all.
+                You set three numbers. Small amounts: it acts on its own. Medium amounts: your
+                phone buzzes and nothing happens until you tap Approve — that approval works once,
+                for that exact payment. Big amounts: impossible. There is no button for the AI to
+                press.
               </p>
-              <p className="clause-fact">enforced in MandateHub · verified on the live runtime</p>
+              <p className="clause-fact">the limits are checked by the blockchain, not by settings the AI could edit</p>
             </div>
             <div className="clause">
               <span className="cno">§2</span>
-              <h3>The receipts</h3>
+              <h3>Everything it does leaves a receipt</h3>
               <p>
-                Every action — including the ones it declined to take — becomes a signed receipt,
-                chained to the last by its fingerprint. Remove one and the chain shows a gap.
-                Change one letter and the signature breaks. Forever.
+                Every action — even the ones it refused to do — becomes a receipt, and each receipt
+                carries the fingerprint of the one before it, like numbered pages sewn into a book.
+                Tear a page out and the gap shows. Change one letter and the fingerprint no longer
+                matches. Anyone can check this, forever.
               </p>
-              <p className="clause-fact">hash-chained · anchored on-chain every 32 receipts</p>
+              <p className="clause-fact">that's what the green checkmarks on this page are doing right now</p>
             </div>
             <div className="clause">
               <span className="cno">§3</span>
-              <h3>The kill switch</h3>
+              <h3>You can always shut it off</h3>
               <p>
-                Four independent ways to stop it: pause it, revoke it (permanent — funds sweep back
-                to you), let it expire, or simply go quiet and let the dead-man's switch pause it
-                for you. Any one of them works from your phone.
+                Four separate off-switches: pause it (undoable), revoke it (permanent — your money
+                comes straight back), let its end date arrive, or just stop checking in and it
+                pauses itself. Any one of them works from your phone, even if the AI's computer has
+                been taken over.
               </p>
-              <p className="clause-fact">revoke halts the agent within one block</p>
+              <p className="clause-fact">revoking stops the agent within seconds</p>
             </div>
           </div>
         </div>
@@ -119,17 +123,17 @@ export function LandingPage() {
       <section className="section">
         <div className="container">
           <span className="eyebrow">Bring any brain</span>
-          <h2>Your Claude account, your OpenAI key, or your own hardware.</h2>
+          <h2>Use your Claude account, your OpenAI key, or a model on your own computer.</h2>
           <p className="section-lede">
-            The leash doesn't care which model thinks. Plug in an Anthropic or OpenAI key — it
-            never leaves your machine, never appears in any public record — or run open weights
-            locally for full sovereignty. The only difference is the label, and the label never
-            lies:
+            The rules work the same no matter which AI does the thinking. Paste in the key you
+            already have — it stays on your machine and never appears in any public record — or
+            run a free open model on your own hardware. Each agent wears a badge saying which kind
+            of brain it has, and what that means for checking up on it:
           </p>
           <p>
-            <span className="badge hosted">hosted model — actions verified, outputs not re-executable</span>
+            <span className="badge hosted">hosted AI — every action provable, its words not re-checkable</span>
             &nbsp;&nbsp;
-            <span className="badge pinned">pinned open weights — challengeable</span>
+            <span className="badge pinned">runs on open weights — even its words can be re-checked</span>
           </p>
         </div>
       </section>
@@ -137,22 +141,32 @@ export function LandingPage() {
       <section className="section">
         <div className="container">
           <div className="fineprint">
-            <h3>What this does not do — read before trusting it</h3>
+            <h3>Honest answers to fair questions</h3>
             <p>
-              <strong>We can't grade the agent's judgment.</strong> Receipts prove what it did and
-              that it stayed inside the rules — not that its decisions were wise.
+              <strong>Can you tell whether the AI made a good decision?</strong> No. The record
+              proves what it did and that it stayed inside your rules — not that its choices were
+              smart. Judging quality is still your job.
             </p>
             <p>
-              <strong>Hosted models aren't replayable.</strong> If the brain is an API, no one can
-              re-run it to check the output word-for-word. The badge says so instead of pretending.
+              <strong>Can you check the AI really said what the record claims?</strong> Only
+              sometimes — and we say which, right on the badge. A hosted AI (like Claude or
+              ChatGPT) runs on someone else's computers: nobody outside can run that model to
+              double-check it, and even asking it the same question twice can give different
+              answers. So for hosted brains, the deeds are provable but the words are not. A model
+              running on your own machine is different: its file has a public fingerprint and its
+              randomness is switched off, so the same question always gives the same answer —
+              anyone can re-run it, and a false claim about its output can be proven false.
             </p>
             <p>
-              <strong>If someone steals the machine it runs on,</strong> the damage is capped at
-              what's left of this epoch's allowance — then you revoke.
+              <strong>What if a thief takes over the computer the agent runs on?</strong> They get
+              at most what was left of this period's spending allowance — the blockchain refuses
+              everything beyond it. Then you hit revoke and the rest of the money comes back to
+              you.
             </p>
             <p style={{ marginTop: "1rem" }}>
-              Don't take this page's word for any of it:&nbsp;
-              <code>npx @mandate/watcher verify</code> runs every check yourself, offline.
+              And don't take this page's word for any of it:&nbsp;
+              <code>npx @mandate/watcher verify</code> re-runs every check on your own computer,
+              with no help from us.
             </p>
           </div>
         </div>
