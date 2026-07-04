@@ -41,9 +41,13 @@ export function describeReceipt(r: Receipt): string {
       return `Sent ${amount ?? "funds"} to ${target || "an allowed recipient"}`;
     case "contract-call":
       return `Used a contract at ${target}${amount ? ` with ${amount}` : ""}`;
-    case "heartbeat":
+    case "heartbeat": {
       if (confirms) return `Confirmed payment Nº ${confirms.seq.padStart(4, "0")} landed on-chain`;
+      // halt notes, failure notes, and plain check-ins carry their own words
+      const memo = r.io.outputPublic;
+      if (memo && !memo.startsWith("{")) return memo.charAt(0).toUpperCase() + memo.slice(1, 120);
       return "Checked in — still alive, still inside its rules";
+    }
     case "inference":
       return "Thought it over (a model call — no money moved)";
     case "statement":

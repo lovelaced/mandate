@@ -1,0 +1,112 @@
+/**
+ * MandateHub client for the daemon — substrate-native (polkadot-api over
+ * WebSocket), no ETH RPC. Reads are free ReviveApi dry-runs; writes are
+ * Revive.call extrinsics signed by the session key. The exact call shapes
+ * were proven by the chopsticks e2e on the real Asset Hub Next runtime.
+ */
+import { createClient, Binary } from "polkadot-api";
+import { getWsProvider } from "polkadot-api/ws";
+import { getPolkadotSigner } from "polkadot-api/signer";
+import type { KeyringPair } from "@polkadot/keyring/types";
+import { encodeFunctionData, decodeFunctionResult, type Abi, type Hex } from "viem";
+
+const GAS = { ref_time: 500_000_000_000n, proof_size: 5_000_000n };
+const DEPOSIT = 100_000_000_000_000n;
+
+export const HUB_ABI = [
+  { type: "function", name: "sessionKeyOf", inputs: [{ name: "id", type: "uint64" }], outputs: [{ type: "address" }], stateMutability: "view" },
+  { type: "function", name: "isLive", inputs: [{ name: "id", type: "uint64" }], outputs: [{ type: "bool" }], stateMutability: "view" },
+  {
+    type: "function",
+    name: "canExecute",
+    inputs: [{ name: "id", type: "uint64" }, { name: "target", type: "address" }, { name: "value", type: "uint128" }],
+    outputs: [{ name: "band", type: "uint8" }, { name: "reason", type: "string" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "execute",
+    inputs: [{ name: "id", type: "uint64" }, { name: "target", type: "address" }, { name: "value", type: "uint128" }, { name: "data", type: "bytes" }],
+    outputs: [{ type: "bytes" }],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "checkpoint",
+    inputs: [{ name: "id", type: "uint64" }, { name: "root", type: "bytes32" }, { name: "fromSeq", type: "uint64" }, { name: "toSeq", type: "uint64" }],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+] as const satisfies Abi;
+
+export type Band = 0 | 1 | 2; // forbidden | approval | autonomous
+
+export interface HubClient {
+  canExecute(id: bigint, target: Hex, value: bigint): Promise<{ band: Band; reason: string }>;
+  isLive(id: bigint): Promise<boolean>;
+  execute(id: bigint, target: Hex, value: bigint, data?: Hex): Promise<{ txHash: Hex }>;
+  checkpoint(id: bigint, root: Hex, fromSeq: bigint, toSeq: bigint): Promise<void>;
+  destroy(): void;
+}
+
+export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, opts?: {
+  /** chopsticks needs author_submit + dev_newBlock; live nodes use signAndSubmit */
+  devSeal?: boolean;
+}): HubClient {
+  const client = createClient(getWsProvider(ws));
+  const api = client.getUnsafeApi() as any;
+  const dest = hub.toLowerCase() as Hex;
+  const signer = getPolkadotSigner(sessionPair.publicKey, "Sr25519", (m) => sessionPair.sign(m));
+  const origin = sessionPair.address;
+
+  async function dryRun(fn: string, args: unknown[], value = 0n, from = origin) {
+    const data = encodeFunctionData({ abi: HUB_ABI, functionName: fn as never, args: args as never });
+    const dry = await api.apis.ReviveApi.call(from, dest, value, undefined, undefined, Binary.fromHex(data));
+    if (!dry.result.success) throw new Error(`${fn}: dispatch failure ${JSON.stringify(dry.result.value)}`);
+    if (dry.result.value.flags & 1) throw new Error(`REVERTED:${fn}`);
+    const hexOut = typeof dry.result.value.data === "string" ? dry.result.value.data : ("0x" + Buffer.from(dry.result.value.data).toString("hex"));
+    return decodeFunctionResult({ abi: HUB_ABI, functionName: fn as never, data: hexOut as Hex });
+  }
+
+  async function submit(fn: string, args: unknown[], value = 0n): Promise<{ txHash: Hex }> {
+    await dryRun(fn, args, value); // pre-flight: surface reverts before paying
+    const data = encodeFunctionData({ abi: HUB_ABI, functionName: fn as never, args: args as never });
+    const call = api.tx.Revive.call({
+      dest,
+      value,
+      weight_limit: GAS,
+      storage_deposit_limit: DEPOSIT,
+      data: Binary.fromHex(data),
+    });
+    if (opts?.devSeal) {
+      const signed = await call.sign(signer);
+      const hex = "0x" + Buffer.from(signed).toString("hex");
+      const txHash = (await (client as any)._request("author_submitExtrinsic", [hex])) as Hex;
+      await (client as any)._request("dev_newBlock", [{ count: 1 }]);
+      const events = (await api.query.System.Events.getValue()) as any[];
+      const failed = events.find((e) => e.event.type === "System" && e.event.value.type === "ExtrinsicFailed");
+      if (failed) throw new Error(`tx failed on-chain: ${fn}`);
+      return { txHash };
+    }
+    const res = await call.signAndSubmit(signer);
+    if (!res.ok) throw new Error(`tx failed: ${JSON.stringify(res.dispatchError)}`);
+    return { txHash: res.txHash as Hex };
+  }
+
+  return {
+    async canExecute(id, target, value) {
+      const [band, reason] = (await dryRun("canExecute", [id, target, value])) as [number, string];
+      return { band: band as Band, reason };
+    },
+    async isLive(id) {
+      return (await dryRun("isLive", [id])) as boolean;
+    },
+    async execute(id, target, value, data = "0x") {
+      return submit("execute", [id, target, value, data], 0n);
+    },
+    async checkpoint(id, root, fromSeq, toSeq) {
+      await submit("checkpoint", [id, root, fromSeq, toSeq]);
+    },
+    destroy: () => client.destroy(),
+  };
+}

@@ -8,6 +8,7 @@ import { AgentPage } from "./pages/Agent";
 import { WizardPage } from "./pages/Wizard";
 import { ConsolePage } from "./pages/Console";
 import { DocsPage } from "./pages/Docs";
+import { AuditPage } from "./pages/Audit";
 
 /** Hash routing — no server rewrites exist on the Bulletin virtual FS. */
 function useHashRoute(): string {
@@ -38,12 +39,14 @@ export function App() {
     });
   }, [env]);
 
+  const [path, queryStr] = route.split("?");
   let page;
-  if (route.startsWith("/agent/")) page = <AgentPage agentKey={route.slice("/agent/".length)} />;
-  else if (route.startsWith("/agents")) page = <RegistryPage />;
-  else if (route.startsWith("/create")) page = <WizardPage />;
-  else if (route.startsWith("/console")) page = <ConsolePage env={env} />;
-  else if (route.startsWith("/docs")) page = <DocsPage />;
+  if (path.startsWith("/agent/")) page = <AgentPage agentKey={path.slice("/agent/".length)} />;
+  else if (path.startsWith("/audit")) page = <AuditPage query={new URLSearchParams(queryStr ?? "")} />;
+  else if (path.startsWith("/agents")) page = <RegistryPage />;
+  else if (path.startsWith("/create")) page = <WizardPage />;
+  else if (path.startsWith("/console")) page = <ConsolePage env={env} />;
+  else if (path.startsWith("/docs")) page = <DocsPage />;
   else page = <LandingPage />;
 
   const active = (prefix: string) => (route.startsWith(prefix) ? "active" : "");
@@ -57,6 +60,7 @@ export function App() {
           </a>
           <nav>
             <a className={active("/agents") || active("/agent/")} href="#/agents">Registry</a>
+            <a className={active("/audit")} href="#/audit">Audit</a>
             <a className={active("/create")} href="#/create">Create</a>
             <a className={active("/console")} href="#/console">Console</a>
             <a className={active("/docs")} href="#/docs">Docs</a>

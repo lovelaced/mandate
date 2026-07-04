@@ -374,6 +374,20 @@ main { flex: 1; width: 100%; }
   padding: 2.6rem; text-align: center; font-size: 0.95rem;
 }
 
+/* --------------------------------------------------------------- audit */
+.filepick-row { display: flex; gap: 0.9rem; flex-wrap: wrap; margin: 0.4rem 0 0.8rem; }
+.filepick {
+  border: 1.5px dashed var(--rule-strong); background: var(--paper-high);
+  padding: 0.8rem 1.1rem; cursor: pointer; border-radius: 3px;
+  display: flex; flex-direction: column; gap: 0.4rem; min-width: 15rem;
+}
+.filepick:hover { border-color: var(--ink); }
+.filepick span {
+  font-size: 0.62rem; font-weight: 700; letter-spacing: var(--caps);
+  text-transform: uppercase; color: var(--ink-soft);
+}
+.filepick input { font-size: 0.78rem; font-family: var(--mono); }
+
 /* ---------------------------------------------------------------- docs */
 .docsec { margin: 2.6rem 0; }
 .docsec h2 {
