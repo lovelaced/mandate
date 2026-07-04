@@ -1,8 +1,27 @@
 # Publishing the studio to dotli — the real procedure
 
 Verified against dotli-community (`packages/{config,content,resolver,sandbox-checker,ui}`,
-`apps/sandbox`) on 2026-07-04. `ops/publish-studio.sh` automates the common
-path; this is the contract it must satisfy.
+`apps/sandbox`) and **paritytech/polkadot-app-deploy** (README + DEPLOYMENT.md)
+on 2026-07-04. `ops/publish-studio.sh` runs the canonical tool; this is the
+contract it satisfies.
+
+## The tool
+
+`@parity/polkadot-app-deploy` (binary `polkadot-app-deploy`, alias `pad`;
+`npm i -g` or `npx`), plus its companion `polkadot-app-bootstrap` for storage
+authorization. Node ≥ 22.
+
+```sh
+polkadot-app-deploy ./studio/dist mandate00.dot --env paseo-next-v2 --js-merkle --publish
+```
+
+Flags that matter: `--env <id>` (default **`paseo-next-v2`** — it IS the deploy
+env id, and matches dotli's runtime network name), `--mnemonic`/`MNEMONIC` (the
+DotNS owner), `--js-merkle` (skip the IPFS Kubo binary), `--publish` (list the
+domain in the on-chain Publisher registry), `--list-environments`, `--to`/
+`transfer` (move name ownership), `--contract KEY=0x…` / `--environment-file`
+(custom env), `--tag`. The tool takes "a built site (any framework, or plain
+HTML)"; the format constraints below are dotli's, enforced when it serves.
 
 ## How dotli serves an app
 
@@ -39,26 +58,34 @@ Bulletin RPC `wss://paseo-bulletin-next-rpc.polkadot.io`, IPFS gateway
 `https://paseo-bulletin-next-ipfs.polkadot.io`, dotNS Registry
 `0xa1b2b939…`, ContentResolver `0x8A26480b…`.
 
-## Doing it by hand (if `bulletin-deploy` is unavailable)
+## One-time setup (before the first deploy)
 
-1. `npm run build -w @mandate/studio` → `studio/dist/` (index.html + relative assets).
-2. Pack `dist/` into a CAR and store it via `@parity/product-sdk-cloud-storage`
-   (`CloudStorageClient.create({environment:"paseo", signer})`,
-   `.store(bytes)`; the storing account must be Bulletin-authorized, RUNBOOK §5).
-   Record `result.cid`.
-3. Set the dotNS records above with `@parity/dotns-cli`.
-4. Open `<name>.dot` in dotli; the transparency console should show the app
-   fetch and hash-verify its own CID (the §9.8 self-inspection beat).
+Per polkadot-app-deploy's DEPLOYMENT.md:
+
+1. **Bulletin storage authorization.** Storage is gated by a **quota, not
+   balance** — the upload pool (`//deploy/0..N`, from `BULLETIN_POOL_MNEMONIC`)
+   needs no funds, just authorization. Grant it once:
+   ```sh
+   polkadot-app-bootstrap --env paseo-next-v2                 # check
+   polkadot-app-bootstrap --env paseo-next-v2 --authorizer "<seed>"  # grant
+   ```
+   Diagnostics live in the tool's `tools/`: `check-bulletin-auth.mjs`,
+   `probe-env-health.mjs`.
+2. **Name registration** with the DotNS owner wallet (`MNEMONIC`). If the
+   env's `POP_RULES` contract requires **Proof-of-Personhood** to register a
+   base name, the registering account needs a PoP grant (testnet: open an
+   issue on paritytech/dotns; `check-pop-status.mjs` probes it).
+3. **Asset Hub balance** for the signing account (DotNS registration fees are
+   separate from the Bulletin storage pool).
 
 ## Notes / gotchas
 
-- `paseo-next-v2` is a dotli **runtime network name** (chosen via `VITE_NETWORKS`
-  / `?network=`), NOT a deploy-env id. `bulletin-deploy`'s `--env` is that
-  tool's own concept, unverified against dotli-community.
+- `--env paseo-next-v2` is both the deploy env id AND dotli's runtime network
+  name — they line up, so no divergence to manage.
 - The 12/16 MiB budget in the script is **self-imposed discipline**, not a
-  dotli limit — the real ceiling is Bulletin tx/authorization sizing.
+  hard limit — the real ceiling is the Bulletin storage quota.
 - Inside dotli, the app must get chain access through the **host bridge**, not
   its own socket. `studio/src/lib/hub.ts` suppresses its direct connection
   when `isInHost()`; the host-provider wiring lands once the
-  `@parity/product-sdk-host` ↔ `@novasamatech/host-container@0.8.9` protocol
-  version is confirmed (see spec/VERSIONS.md, deferred item).
+  `@parity/product-sdk-host` ↔ `@novasamatech/host-container` protocol version
+  is confirmed (spec/VERSIONS.md, deferred item).

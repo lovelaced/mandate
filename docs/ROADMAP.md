@@ -41,7 +41,7 @@ Updated 2026-07-03. Milestone numbers refer to the implementation plan (§10).
 ### M5 — strangers ship agents
 15. Wizard end-to-end (templates, band slider writing `setCaps`, manifest publish, `createMandate`, env-file download with canary key test in CI).
 16. `npx mandated up` packaging; `npx @mandate/watcher` publish.
-17. Studio published to Bulletin via `ops/publish-studio.sh` (bulletin-deploy, env `paseo-next-v2`), dotNS name registered, renewal cron, reproducible-build check, self-inspection demo beat.
+17. Studio published to Bulletin via `ops/publish-studio.sh` (`@parity/polkadot-app-deploy`, env `paseo-next-v2`), dotNS name registered, renewal cron, reproducible-build check, self-inspection demo beat.
 18. The 15-minute two-strangers test, recorded.
 
 ### Cross-cutting debts

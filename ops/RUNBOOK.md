@@ -45,12 +45,22 @@ Daemon connects in **local mode** with a `StatementSignerWithKey`
 `mandate/receipt-ann/1` announcements (spec §1a), bodies go to Bulletin.
 
 ## 5. Bulletin authorization (§7.3)
-Pre-flight per account: `CloudStorageClient.checkAuthorization(address)` and
-`estimateAuthorization(bytes)`. `authorizePreimage(contentHash, size)` lets
-pre-authorized content be stored fee-free by anyone via `sendUnsigned()`.
-Who grants account authorization on Paseo Next remains the one external
-dependency — document the actual route here once exercised. Retention is
-~2 weeks — renewal is a cron duty, not a surprise.
+Two consumers, one mechanism (storage is gated by an authorization **quota,
+not balance**):
+
+- **Daemon** (receipt bodies): pre-flight per account with
+  `CloudStorageClient.checkAuthorization(address)` — `daemon/src/transports/
+  bulletin.ts` now hard-fails on an unauthorized account.
+  `estimateAuthorization(bytes)` sizes a payload; `authorizePreimage(hash,
+  size)` lets pre-authorized content be stored fee-free via `sendUnsigned()`.
+- **Studio publish**: the deploy tool's companion
+  `polkadot-app-bootstrap --env paseo-next-v2 [--authorizer "<seed>"]` grants
+  the upload pool (`BULLETIN_POOL_MNEMONIC`, `//deploy/0..N`) its quota; probe
+  with the tool's `tools/check-bulletin-auth.mjs`. See ops/PUBLISH.md.
+
+Who holds the authorizer seed on Paseo Next is the one external dependency —
+record the actual grant route here once exercised. Retention is ~2 weeks —
+renewal is a cron duty.
 
 ## 6. Weights hashing (open-pinned mode)
 `ops/hash-weights.sh` (todo): blake2b-256 over the GGUF file(s);
