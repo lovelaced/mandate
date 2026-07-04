@@ -27,7 +27,7 @@ function Cast({ ask, cmd, out }: { ask: string; cmd: string; out: ReactNode }) {
 
 export function DocsPage() {
   return (
-    <div>
+    <div className="guide">
       {/* ---------------------------------------------------------------- hero */}
       <section className="guide-hero">
         <div className="container" style={{ maxWidth: "72rem" }}>
@@ -43,14 +43,16 @@ export function DocsPage() {
           </p>
           <div className="twotools">
             <div className="tool">
-              <div className="toolname"><b>dot</b> · polkadot-cli</div>
+              <div className="toolname"><b>dot</b> · <a href="https://paritytech.github.io/polkadot-cli/" rel="noreferrer">polkadot-cli</a></div>
               <div className="toolrole">The chain</div>
               <p>Keys, funding, mapping, balances, transfers, storage, events, XCM, governance — everything on-chain that isn't the leash.</p>
+              <p className="toolinstall">A separate tool you install: <code>npm install -g polkadot-cli@latest</code></p>
             </div>
             <div className="tool">
               <div className="toolname">mandated</div>
               <div className="toolrole">The leash</div>
               <p>Issue a mandate, set the spending bands, run the agent, hit the kill switch, and produce a receipt for every move it makes.</p>
+              <p className="toolinstall">Ships with this repo: <code>npm run build</code></p>
             </div>
           </div>
           <div className="cta-row" style={{ marginTop: "1.6rem" }}>
@@ -101,6 +103,13 @@ mandated pause --hub $HUB --mandate 7`}
             The chain-side prep is <code>dot</code>'s job; the last step is the only mandate-specific
             command. Do it once, then reuse it for every agent.
           </p>
+          <p>
+            You need <b>both</b> command-line tools: <a href="https://paritytech.github.io/polkadot-cli/" rel="noreferrer">polkadot-cli</a>{" "}
+            (the <code>dot</code> command) is a separate install, and <code>mandated</code> ships with this repo.
+          </p>
+          <Cmd>{`npm install -g polkadot-cli@latest         # installs the dot command globally
+# mandated: from this repo, run  npm run build,  then alias
+#   node daemon/dist/src/index.js   as   mandated`}</Cmd>
           <div className="steps">
             <div className="step">
               <div className="step-head"><span className="step-num" /><h3>Teach <code>dot</code> about the chain</h3></div>

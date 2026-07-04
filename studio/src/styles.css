@@ -554,6 +554,7 @@ main { flex: 1; width: 100%; }
 .cast {
   border-left: 3px solid var(--accent); background: var(--paper-high);
   border-radius: 0 var(--radius) var(--radius) 0; padding: 1.3rem 1.5rem; margin: 1.2rem 0;
+  color: var(--ink); /* normal surface inside an inverted .band */
 }
 .cast + .cast { margin-top: 1rem; }
 .cast-who {
@@ -582,7 +583,9 @@ main { flex: 1; width: 100%; }
 
 /* use-case cards */
 .ucards { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1rem; margin: 1.8rem 0; }
-.ucard { border: 1px solid var(--line); border-radius: var(--radius); padding: 1.2rem 1.3rem; background: var(--panel); }
+/* Normal surface inside an inverted .band — reset the inherited (flipped) text
+   colour so headings track the card's own background, not the band's. */
+.ucard { border: 1px solid var(--line); border-radius: var(--radius); padding: 1.2rem 1.3rem; background: var(--panel); color: var(--ink); }
 .ucard h3 { font-family: var(--display); font-weight: 620; font-size: 1.05rem; letter-spacing: -0.01em; margin: 0 0 0.4rem; }
 .ucard p { margin: 0 0 0.7rem; color: var(--ink-2); font-size: 0.87rem; }
 .ucard code { font-family: var(--mono); font-size: 0.72rem; color: var(--ink); background: var(--paper); padding: 0.15rem 0.4rem; border-radius: 5px; }
@@ -611,3 +614,17 @@ main { flex: 1; width: 100%; }
 .theme-toggle:hover { color: var(--ink); border-color: var(--ink); }
 .theme-toggle:active { transform: scale(0.92); }
 .theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------------------------------------------- guide links + install hint */
+/* Every content link in the guide reads as a link: rose underline at rest,
+   full rose on hover. High-contrast text; the underline is the affordance. */
+.guide a:not(.btn) {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.16em;
+  text-decoration-thickness: 1px;
+  transition: color 150ms ease;
+}
+.guide a:not(.btn):hover { color: var(--accent); text-decoration-thickness: 2px; }
+.tool .toolinstall { margin: 0.7rem 0 0; font-size: 0.8rem; color: var(--ink-3); }
+.tool .toolinstall code { font-size: 0.72rem; color: var(--ink); }
