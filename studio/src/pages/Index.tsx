@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { listAgents, type AgentRecord } from "../lib/agents";
-import { Rosette } from "../components/Engraving";
 
 /** The public registry (#/agents) — a ledger of live instruments. */
 export function RegistryPage() {
@@ -12,7 +11,6 @@ export function RegistryPage() {
 
   return (
     <div className="container page">
-      <span className="eyebrow">Public registry</span>
       <h1>Every agent, on the record</h1>
       <p className="lede">
         No login, no permission needed. Open any agent and your own browser re-checks its whole
@@ -28,7 +26,7 @@ export function RegistryPage() {
         <table className="registry">
           <thead>
             <tr>
-              <th>Seal</th>
+              <th></th>
               <th>Agent</th>
               <th>Brain</th>
               <th>Receipts</th>
@@ -36,26 +34,22 @@ export function RegistryPage() {
             </tr>
           </thead>
           <tbody>
-            {agents.map((a) => (
+            {agents.map((a, i) => (
               <tr key={a.key}>
-                <td style={{ width: 64, color: "var(--rule-strong)" }}>
-                  <a href={`#/agent/${a.key}`} aria-label={`Open ${a.name}`}>
-                    <Rosette hex={a.key} size={52} />
-                  </a>
-                </td>
+                <td className="idx">{String(i + 1).padStart(2, "0")}</td>
                 <td>
                   <a className="agent-name" href={`#/agent/${a.key}`}>{a.name}</a>
                   <div className="addr">{a.key.slice(0, 26)}…</div>
-                  {a.fixture && <span className="badge auto" style={{ marginTop: "0.3rem", display: "inline-block" }}>golden-vector fixture</span>}
+                  {a.fixture && <span className="pill" style={{ marginTop: "0.3rem", display: "inline-block" }}>reference fixture</span>}
                 </td>
                 <td>
-                  <span className={`badge ${a.manifest.model.mode === "open-pinned" ? "pinned" : "hosted"}`}>
-                    {a.manifest.model.mode === "open-pinned" ? "open weights" : "hosted"}
+                  <span className={`pill ${a.manifest.model.mode === "open-pinned" ? "ok" : ""}`}>
+                    {a.manifest.model.mode === "open-pinned" ? "open model" : "hosted AI"}
                   </span>
                   <div className="addr" style={{ marginTop: "0.3rem" }}>{a.manifest.model.id}</div>
                 </td>
                 <td className="mono">{a.receipts.length}</td>
-                <td><span className="badge live">checks out</span></td>
+                <td><span className="pill ok">checks out</span></td>
               </tr>
             ))}
           </tbody>

@@ -42,7 +42,6 @@ const STEPS: { title: string; body: string; fact?: string }[] = [
 export function WizardPage() {
   return (
     <div className="container page formsheet">
-      <span className="eyebrow">Application · Form M-1</span>
       <h1>Set up your agent</h1>
       <p className="lede">
         Fifteen minutes from a fresh browser to a working AI agent that anyone can check up on.

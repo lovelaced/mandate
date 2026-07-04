@@ -1,15 +1,13 @@
 import { useEffect, useState } from "react";
 import type { Manifest, Receipt, StreamVerdict } from "../lib/verify";
 import { verifyReceipts } from "../lib/verify";
-import { ReceiptCard } from "../components/ReceiptCard";
-import { Seal } from "../components/Engraving";
+import { ActivityFeed } from "../components/ActivityFeed";
 import { log } from "../lib/telemetry";
 
 /**
- * Audit any record (#/audit): open a receipts file straight from an agent's
- * record directory — or a link to a published one — and this page verifies
- * it in your browser, exactly like the watcher CLI. Supports
- * #/audit?src=<url>&manifest=<url> for auto-loading.
+ * Audit any record (#/audit): open receipts.jsonl (+ optional rulebook) —
+ * everything verifies in your browser; nothing is uploaded anywhere.
+ * Supports #/audit?src=<url>&manifest=<url> for published records.
  */
 export function AuditPage({ query }: { query: URLSearchParams }) {
   const [receipts, setReceipts] = useState<Receipt[] | null>(null);
@@ -34,7 +32,6 @@ export function AuditPage({ query }: { query: URLSearchParams }) {
     }
   }
 
-  // auto-load from ?src= & ?manifest= (same-origin URLs — published records)
   useEffect(() => {
     const src = query.get("src");
     const man = query.get("manifest");
@@ -52,8 +49,7 @@ export function AuditPage({ query }: { query: URLSearchParams }) {
   const chainBroken = verdict?.firstFailure?.rule === "3-chain-integrity";
 
   return (
-    <div className="container page">
-      <span className="eyebrow">Audit</span>
+    <div className="container page" style={{ maxWidth: "56rem" }}>
       <h1>Check any record yourself</h1>
       <p className="lede">
         Open an agent's <code>receipts.jsonl</code> — and its rulebook, if you have it — and this
@@ -90,41 +86,22 @@ export function AuditPage({ query }: { query: URLSearchParams }) {
 
       {receipts && verdict && (
         <>
-          <div style={{ display: "flex", alignItems: "center", gap: "1.2rem", margin: "1.6rem 0 0.4rem", flexWrap: "wrap" }}>
-            <Seal
-              text={verdict.ok ? ` ${receipts.length} receipts · all verify · ` : " verification failed · "}
-              failed={!verdict.ok}
-            />
-            <div>
-              <h2 style={{ margin: 0, fontFamily: "var(--display)" }}>
-                {manifest ? manifest.agentName : "unnamed agent"}
-              </h2>
-              <p style={{ margin: "0.2rem 0 0", color: "var(--ink-soft)", fontSize: "0.9rem" }}>
-                {verdict.ok
-                  ? `every receipt is genuine, in order, and untampered${manifest ? ", and matches the rulebook" : ""}`
-                  : `the record fails at receipt ${verdict.firstFailure!.seq}`}
-              </p>
-            </div>
-          </div>
-
+          <p style={{ fontWeight: 600, margin: "1.6rem 0 0.8rem" }}>
+            {verdict.ok
+              ? `${manifest?.agentName ?? "This agent"}: every receipt is genuine, in order, and untampered${manifest ? " — and matches its rulebook" : ""}.`
+              : `This record fails at receipt ${verdict.firstFailure!.seq}.`}
+          </p>
           {chainBroken && (
             <div className="banner-break">
-              ⚠ THIS RECORD IS BROKEN at receipt {verdict.firstFailure!.seq}: {verdict.firstFailure!.detail} —
+              THIS RECORD IS BROKEN at receipt {verdict.firstFailure!.seq}: {verdict.firstFailure!.detail} —
               a receipt has been removed or altered.
             </div>
           )}
-
-          <div className="receipt-list threaded">
-            {receipts.map((r, i) => (
-              <ReceiptCard
-                key={r.seq}
-                receipt={r}
-                rules={verdict.results.find((x) => x.seq === r.seq)?.rules ?? []}
-                settleDelayMs={Math.min(i, 8) * 80}
-                threaded
-              />
-            ))}
-          </div>
+          <ActivityFeed
+            receipts={receipts}
+            rulesFor={(seq) => verdict.results.find((x) => x.seq === seq)?.rules ?? []}
+            title={manifest?.agentName ?? "loaded record"}
+          />
         </>
       )}
 

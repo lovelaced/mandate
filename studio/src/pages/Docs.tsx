@@ -13,7 +13,6 @@ function Cmd({ children }: { children: string }) {
 export function DocsPage() {
   return (
     <div className="container page" style={{ maxWidth: "52rem" }}>
-      <span className="eyebrow">Documentation</span>
       <h1>Get started</h1>
       <p className="lede">
         Three paths, shortest first: check up on an agent (one minute, nothing to trust),

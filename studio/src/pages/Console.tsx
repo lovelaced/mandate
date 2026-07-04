@@ -8,7 +8,6 @@ import type { HostEnvironment } from "../lib/host/detect";
 export function ConsolePage({ env }: { env: HostEnvironment }) {
   return (
     <div className="container page">
-      <span className="eyebrow">Owner's desk</span>
       <h1>Your agents, your rules</h1>
       <p className="lede">
         Pending approvals, the band editor, and the two buttons that matter — labeled with their
