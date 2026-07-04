@@ -90,7 +90,7 @@ contract MandateHub {
     event AllowlistSet(uint64 indexed id, address indexed target, bool ok);
     event CapsSet(uint64 indexed id, uint128 capPerEpoch, uint128 autoCapPerAction, uint128 approvalCapPerAction, bool approveUnknownTargets, uint64 epochLen);
     event SessionKeyRotated(uint64 indexed id, address indexed oldKey, address indexed newKey);
-    event Heartbeat(uint64 indexed id, uint64 at);
+    event Heartbeat(uint64 indexed id, uint64 ts);
     event ExpirySet(uint64 indexed id, uint64 expiry);
     event HeartbeatConfigSet(uint64 indexed id, uint64 heartbeatEvery);
     event Paused(uint64 indexed id, address indexed by);
