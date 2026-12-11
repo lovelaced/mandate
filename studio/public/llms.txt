@@ -41,7 +41,7 @@ mandate-specific step. Full walkthrough: docs/GUIDE.md.
     dot chain add paseo-asset-hub-next --rpc wss://paseo-asset-hub-next-rpc.polkadot.io
     dot account create owner && dot account create session
     SESSION_H160=$(dot account inspect session --json | jq -r .h160)   # mandate binds this
-    dot paseo-asset-hub-next.tx.Balances.transferKeepAlive session 20000000000 --from owner
+    dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive session 20000000000 --from owner
     dot paseo-asset-hub-next.tx.Revive.map_account --from session
 
     # 2. issue the mandate (builds+signs the rulebook, createMandate on-chain, funds it)

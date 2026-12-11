@@ -76,7 +76,7 @@ export function DocsPage() {
             ask="Set up an agent that buys 1 PAS of DOT every day, never more than 10 a week, and stop it if I go quiet for two days."
             cmd={`dot account create session
 SESSION_H160=$(dot account inspect session --json | jq -r .h160)
-dot paseo-asset-hub-next.tx.Balances.transferKeepAlive session 20000000000 --from owner
+dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive session 20000000000 --from owner
 dot paseo-asset-hub-next.tx.Revive.map_account --from session
 
 mandated create --hub $HUB --session $SESSION_H160 --preset dca \\
@@ -132,7 +132,7 @@ SESSION_H160=$(dot account inspect session --json | jq -r .h160)`}</Cmd>
                 Get PAS from the <a href="https://faucet.polkadot.io" rel="noreferrer">faucet</a> (Paseo → Asset Hub Next),
                 give the session key a little gas, and map both keys into pallet-revive:
               </p>
-              <Cmd>{`dot paseo-asset-hub-next.tx.Balances.transferKeepAlive session 20000000000 --from owner
+              <Cmd>{`dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive session 20000000000 --from owner
 dot paseo-asset-hub-next.tx.Revive.map_account --from owner
 dot paseo-asset-hub-next.tx.Revive.map_account --from session`}</Cmd>
             </div>

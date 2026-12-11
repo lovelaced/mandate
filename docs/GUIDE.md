@@ -73,7 +73,7 @@ handshake every account needs before it can sign contract calls):
 
 ```bash
 # a little gas so the session key can sign the agent's execute() calls
-dot paseo-asset-hub-next.tx.Balances.transferKeepAlive session 20000000000 --from owner
+dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive session 20000000000 --from owner
 
 # map both keys into pallet-revive (idempotent — "already mapped" is fine)
 dot paseo-asset-hub-next.tx.Revive.map_account --from owner
@@ -252,7 +252,7 @@ dot inspect paseo-asset-hub-next.Revive
 dot paseo-asset-hub-next.events.Revive
 
 # fee/weight of any call before you sign it
-dot paseo-asset-hub-next.tx.Balances.transferKeepAlive <addr> 10000000000 --from owner --dry-run
+dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive <addr> 10000000000 --from owner --dry-run
 ```
 
 ### Verify the record (`watcher`, trust nothing)

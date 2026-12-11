@@ -32,7 +32,7 @@ export const PREAMBLE: string[] = [
   "",
   "# 2. fund from the faucet (https://faucet.polkadot.io, pick Paseo → Asset Hub Next),",
   "#    then give the session key a little gas and map it into pallet-revive:",
-  "dot paseo-asset-hub-next.tx.Balances.transferKeepAlive session 20000000000 --from owner",
+  "dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive session 20000000000 --from owner",
   "dot paseo-asset-hub-next.tx.Revive.map_account --from session",
   "",
   "# 3. bring a brain (env only — never in a file, chain, or receipt), and tell",
