@@ -24,6 +24,21 @@ export function confirmsOf(r: Receipt): { seq: string; txHash: string } | null {
   }
 }
 
+/** Seq of the payment a later note says never happened: stopped by a kill
+ *  switch, failed on-chain, or never submitted. The agent writes its receipt
+ *  before the payment is final, so a transfer receipt alone is an intent; the
+ *  daemon follows it with "payment Nº 0007 stopped: …" when it did not land. */
+export function voidsOf(r: Receipt): string | null {
+  if (r.action.kind !== "heartbeat") return null;
+  const m = /^payment Nº 0*(\d+) (stopped|did not land|could not be submitted)/i.exec(r.io.outputPublic ?? "");
+  return m ? m[1] : null;
+}
+
+/** The seqs of every payment in a stream that a later receipt says never happened. */
+export function voidedSeqs(receipts: Receipt[]): Set<string> {
+  return new Set(receipts.map(voidsOf).filter((seq): seq is string => seq !== null));
+}
+
 export type RowState = "ok" | "in" | "stop" | "fail" | "note";
 
 export interface RowView {
@@ -37,7 +52,7 @@ export interface RowView {
   pending: boolean;
 }
 
-export function describe(r: Receipt): RowView {
+export function describe(r: Receipt, voided?: Set<string>): RowView {
   const amt = planck(r.action.valuePlanck);
   const target = shortAddr(r.action.target);
   const memo = r.io.outputPublic ?? "";
@@ -59,6 +74,8 @@ export function describe(r: Receipt): RowView {
   switch (r.action.kind) {
     case "transfer":
       if (refused) return { ...base, state: "stop", glyph: "○", sentence: `Refused to send ${amt ?? "funds"} — outside its rules`, amount: null, pending: false };
+      if (voided?.has(String(BigInt(r.seq))))
+        return { ...base, state: "note", glyph: "○", sentence: `Tried to send ${amt} to ${target || "an allowed recipient"}. It did not go through.`, prov: null, amount: null, pending: false };
       return { ...base, sentence: `Sent ${amt} to ${target || "an allowed recipient"}` };
     case "heartbeat": {
       if (confirms)
@@ -103,15 +120,16 @@ export function dayOf(r: Receipt): string {
   return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
 }
 
-/** Receipt-style totals for a stream. */
-export function totalsOf(receipts: Receipt[]) {
+/** Receipt-style totals for a stream. A payment counts once it is not refused
+ *  and no later receipt says it was stopped or did not land. */
+export function totalsOf(receipts: Receipt[], voided: Set<string> = voidedSeqs(receipts)) {
   let spent = 0n;
   let payments = 0;
   let stops = 0;
   let approved = 0;
   for (const r of receipts) {
     const v = describe(r);
-    if (r.action.kind === "transfer" && !v.sentence.startsWith("Refused")) {
+    if (r.action.kind === "transfer" && !v.sentence.startsWith("Refused") && !voided.has(String(BigInt(r.seq)))) {
       spent += BigInt(r.action.valuePlanck ?? "0");
       payments++;
     }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Receipt, RuleResult } from "@mandate/core";
-import { describe, dayOf, timeOf, totalsOf } from "../lib/describe";
+import { describe, dayOf, timeOf, totalsOf, voidedSeqs } from "../lib/describe";
 import { Odometer } from "./Odometer";
 
 /**
@@ -49,7 +49,10 @@ export function ActivityFeed({
   }, [receipts, replay, replayMs]);
 
   const visible = receipts.slice(0, shown);
-  const totals = useMemo(() => totalsOf(visible), [visible]);
+  // Looked up over the whole record, so a payment that a later receipt says was
+  // stopped never reads as sent, even while the replay has not reached that receipt.
+  const voided = useMemo(() => voidedSeqs(receipts), [receipts]);
+  const totals = useMemo(() => totalsOf(visible, voided), [visible, voided]);
   const done = shown >= receipts.length;
   const anyActivity = shownOverride === undefined || shownOverride > 0;
   const finalRow = visible.length > 0 ? describe(visible[visible.length - 1]) : null;
@@ -85,7 +88,7 @@ export function ActivityFeed({
 
       <ul className="feed">
         {visible.map((r, i) => {
-          const v = describe(r);
+          const v = describe(r, voided);
           const day = dayOf(r);
           const header = day !== lastDay ? day : null;
           lastDay = day;
