@@ -50,6 +50,7 @@ SHARED OPTIONS
                      session key for up); or MANDATE_OWNER_SURI /
                      MANDATE_SESSION_SURI env
   --json             one machine-readable JSON object on stdout
+                     (up: one object per event, one per line)
   --dev-seal         chopsticks-style manual block sealing (local testing)
 
 Amounts are plain decimals ("0.5" = half a unit). Every mutating command
@@ -175,6 +176,7 @@ if (cmd === "create") {
     intervalMs: Number(flag("interval", "1500")),
     maxActions: Number(flag("max-actions", "0")),
     devSeal: args.includes("--dev-seal"),
+    json,
   });
   process.exit(0);
 } else if (cmd === "rules") {

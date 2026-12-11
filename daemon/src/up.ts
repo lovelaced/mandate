@@ -5,7 +5,11 @@
  * until the LLM adapters land) → policy gate (canExecute dry-run:
  * forbidden/approval/auto) → execute on-chain → receipt (WAL first) → confirm.
  * Refusals produce receipts too. Periodic checkpoints anchor the stream; a
- * clean shutdown (any exit path) forces a final checkpoint.
+ * clean shutdown (any exit path, Ctrl-C and SIGTERM included) writes a closing
+ * receipt and forces a final checkpoint.
+ *
+ * Output is one line per event: a plain sentence by default, one JSON object
+ * per line with --json.
  *
  * Failure discipline (audit-hardened): a chain-unreachable error is NEVER
  * read as "mandate dead" or "owner stopped it" — it's transient, so the loop
@@ -44,12 +48,47 @@ export interface UpOptions {
   intervalMs: number;
   maxActions: number; // 0 = until revoked
   devSeal: boolean;
+  /** one JSON object per line on stdout instead of sentences */
+  json?: boolean;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isTransient = (e: unknown) => e instanceof TransportError || (e as { transient?: boolean })?.transient === true;
 
 export async function up(o: UpOptions): Promise<void> {
+  /** Each event is reported twice over: `say` for a person, `event` for a
+   *  program. Exactly one of them prints, depending on --json. Numbers go out
+   *  as strings, like every number in the protocol. */
+  const say = (sentence: string) => {
+    if (!o.json) console.log(`mandated: ${sentence}`);
+  };
+  const event = (name: string, fields: Record<string, unknown> = {}) => {
+    if (o.json) console.log(JSON.stringify({ event: name, ...fields }, (_k, v) => (typeof v === "bigint" ? String(v) : v)));
+  };
+
+  // Ctrl-C and SIGTERM end the run the way a kill switch does: the loop stops
+  // at its next step, never in the middle of a payment, and the closing receipt
+  // and final checkpoint below are still written. A second signal gives up.
+  let stopSignal = null as NodeJS.Signals | null; // set from a signal handler, so not narrowed here
+  let wake: (() => void) | null = null;
+  const sleep = (ms: number) =>
+    new Promise<void>((resolve) => {
+      if (stopSignal) return resolve();
+      const done = () => {
+        clearTimeout(timer);
+        wake = null;
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      wake = done;
+    });
+  const onSignal = (sig: NodeJS.Signals) => {
+    if (stopSignal) process.exit(130);
+    stopSignal = sig;
+    wake?.();
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+
   await cryptoWaitReady();
   const pair = new Keyring({ type: "sr25519" }).addFromUri(o.suri);
   const manifest = JSON.parse(readFileSync(o.manifestPath, "utf8")) as Manifest;
@@ -90,7 +129,8 @@ export async function up(o: UpOptions): Promise<void> {
     }
     if (existsSync(cpStatePath)) cpState = JSON.parse(readFileSync(cpStatePath, "utf8"));
     const replayed = await attestor.recover();
-    console.log(`mandated: resuming — ${receipts.length} receipts on file, ${replayed} republished from WAL`);
+    say(`resuming — ${receipts.length} receipts on file, ${replayed} republished from WAL`);
+    event("resumed", { receipts: receipts.length, republished: replayed });
   } else {
     writeFileSync(receiptsPath, "");
     writeFileSync(annsPath, "");
@@ -105,9 +145,10 @@ export async function up(o: UpOptions): Promise<void> {
   };
 
   const hub = createHubClient(o.ws, o.hub, pair, { devSeal: o.devSeal });
-  console.log(`mandated: session ${pair.address}`);
-  console.log(`mandated: mandate #${o.mandateId} on ${o.hub} via ${o.ws}`);
-  console.log(`mandated: record → ${o.recordDir}`);
+  say(`session ${pair.address}`);
+  say(`mandate #${o.mandateId} on ${o.hub} via ${o.ws}`);
+  say(`record → ${o.recordDir}`);
+  event("started", { session: pair.address, mandate: o.mandateId, hub: o.hub, ws: o.ws, record: o.recordDir });
 
   const pas = (v: bigint) => `${v / 10_000_000_000n}.${((v % 10_000_000_000n) / 100_000_000n).toString().padStart(2, "0")} PAS`;
 
@@ -120,10 +161,12 @@ export async function up(o: UpOptions): Promise<void> {
     const cp = buildCheckpoint(pending, cpState, pair, { hub: o.hub, id: String(o.mandateId) }, Date.now());
     try {
       await hub.checkpoint(o.mandateId, cp.root as Hex, BigInt(cp.fromSeq), BigInt(cp.toSeq));
-      console.log(`mandated: checkpoint ${cp.fromSeq}..${cp.toSeq} anchored (root ${cp.root.slice(0, 14)}…)`);
+      say(`checkpoint ${cp.fromSeq}..${cp.toSeq} anchored (root ${cp.root.slice(0, 14)}…)`);
+      event("checkpoint", { fromSeq: cp.fromSeq, toSeq: cp.toSeq, root: cp.root, anchored: true });
     } catch (e) {
-      if (isTransient(e)) console.log(`mandated: checkpoint deferred (chain unreachable) — root is in the record`);
-      else console.log(`mandated: checkpoint anchor failed (${String(e).slice(0, 80)}) — root is in the record`);
+      if (isTransient(e)) say(`checkpoint deferred (chain unreachable) — root is in the record`);
+      else say(`checkpoint anchor failed (${String(e).slice(0, 80)}) — root is in the record`);
+      event("checkpoint", { fromSeq: cp.fromSeq, toSeq: cp.toSeq, root: cp.root, anchored: false, reason: isTransient(e) ? "chain unreachable" : String(e).slice(0, 200) });
     }
     cpState = { lastCheckpointedSeq: cp.toSeq, lastCheckpointAt: Date.now(), prevRoot: cp.root };
     writeFileSync(cpStatePath, JSON.stringify(cpState));
@@ -135,14 +178,15 @@ export async function up(o: UpOptions): Promise<void> {
   let backoffMs = o.intervalMs;
 
   try {
-    while (halted === null && (o.maxActions === 0 || acted < o.maxActions)) {
+    while (halted === null && stopSignal === null && (o.maxActions === 0 || acted < o.maxActions)) {
       // ---- watchdog: kill switches win, but an unreachable chain is transient
       let live: boolean;
       try {
         live = await hub.isLive(o.mandateId);
       } catch (e) {
         if (isTransient(e)) {
-          console.log(`mandated: chain unreachable, retrying in ${Math.round(backoffMs / 1000)}s…`);
+          say(`chain unreachable, retrying in ${Math.round(backoffMs / 1000)}s…`);
+          event("chain_unreachable", { retryInMs: backoffMs });
           await sleep(backoffMs);
           backoffMs = Math.min(backoffMs * 2, 60_000);
           continue;
@@ -171,15 +215,17 @@ export async function up(o: UpOptions): Promise<void> {
       }
 
       if (band === 0) {
-        console.log(`mandated: REFUSED (forbidden): ${reason}`);
-        await emit(refusalReceipt(intent, `refused: ${reason}`));
+        say(`REFUSED (forbidden): ${reason}`);
+        const refusal = await emit(refusalReceipt(intent, `refused: ${reason}`));
+        event("refused", { seq: refusal.seq, band: "forbidden", reason, target: intent.target, valuePlanck: intent.value });
         acted++;
         await sleep(o.intervalMs);
         continue;
       }
       if (band === 1) {
-        console.log(`mandated: needs owner approval (${reason}) — approvals flow lands with M3, skipping`);
-        await emit(refusalReceipt(intent, "refused: needs your approval — approval flow not wired yet"));
+        say(`needs owner approval (${reason}) — approvals flow lands with M3, skipping`);
+        const refusal = await emit(refusalReceipt(intent, "refused: needs your approval — approval flow not wired yet"));
+        event("refused", { seq: refusal.seq, band: "approval", reason, target: intent.target, valuePlanck: intent.value });
         acted++;
         await sleep(o.intervalMs);
         continue;
@@ -195,11 +241,13 @@ export async function up(o: UpOptions): Promise<void> {
       });
       try {
         const { txHash } = await hub.execute(o.mandateId, o.target, o.valuePlanck);
-        console.log(`mandated: sent ${pas(o.valuePlanck)} to ${intent.target} (receipt #${receipt.seq}, tx ${txHash.slice(0, 14)}…)`);
+        say(`sent ${pas(o.valuePlanck)} to ${intent.target} (receipt #${receipt.seq}, tx ${txHash.slice(0, 14)}…)`);
+        event("payment", { seq: receipt.seq, target: intent.target, valuePlanck: intent.value, txHash });
         await emit(await confirmInput(receipt.seq, txHash as Hex32));
       } catch (e) {
         if (isTransient(e)) {
-          console.log(`mandated: chain unreachable during payment #${receipt.seq} — will retry, not recorded as failed`);
+          say(`chain unreachable during payment #${receipt.seq} — will retry, not recorded as failed`);
+          event("payment_not_submitted", { seq: receipt.seq, reason: "chain unreachable" });
           await emit(noteReceipt(`payment Nº ${receipt.seq.padStart(4, "0")} could not be submitted — chain unreachable, retrying`));
           await sleep(backoffMs);
           continue;
@@ -212,12 +260,14 @@ export async function up(o: UpOptions): Promise<void> {
           stillLive = null; // unknown — do not assert a kill
         }
         if (stillLive === false) {
-          console.log("mandated: owner pulled a kill switch mid-action — the chain refused the payment");
+          say("owner pulled a kill switch mid-action — the chain refused the payment");
+          event("payment_stopped", { seq: receipt.seq, reason: "the owner's kill switch took effect mid-action" });
           await emit(noteReceipt(`payment Nº ${receipt.seq.padStart(4, "0")} stopped: the owner's kill switch took effect mid-action`, "stopped"));
           halted = "mandate no longer live — halting";
           break;
         }
-        console.log(`mandated: payment #${receipt.seq} failed: ${String(e).slice(0, 100)}`);
+        say(`payment #${receipt.seq} failed: ${String(e).slice(0, 100)}`);
+        event("payment_failed", { seq: receipt.seq, error: String(e).slice(0, 200) });
         await emit(noteReceipt(`payment Nº ${receipt.seq.padStart(4, "0")} did not land: ${String(e).slice(0, 100)}`));
       }
       acted++;
@@ -229,14 +279,19 @@ export async function up(o: UpOptions): Promise<void> {
     }
   } finally {
     // audit D6: terminal receipt + final checkpoint ALWAYS run, on any exit.
-    if (halted) console.log(`mandated: ${halted}`);
+    const ending = halted ?? (stopSignal ? `stopped by the operator (${stopSignal}) — clean shutdown` : "run complete — clean shutdown");
+    if (halted || stopSignal) say(ending);
+    event("stopping", { reason: ending });
     try {
-      const finalReceipt = await emit(noteReceipt(halted ?? "run complete — clean shutdown"));
+      const finalReceipt = await emit(noteReceipt(ending));
       await checkpointNow();
-      console.log(`mandated: ${receipts.length} receipts (final #${finalReceipt.seq}) — record complete`);
+      say(`${receipts.length} receipts (final #${finalReceipt.seq}) — record complete`);
+      event("finished", { receipts: receipts.length, finalSeq: finalReceipt.seq });
     } catch (e) {
       console.error(`mandated: shutdown record incomplete: ${String(e).slice(0, 120)}`);
     }
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
     wal.close();
     hub.destroy();
   }
