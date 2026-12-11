@@ -28,6 +28,14 @@ vectors live in `spec/vectors/` and every implementation must pass them in CI.
    `mandate/checkpoint/1`, `mandate/manifest/1`, `mandate/negotiation/1`,
    `mandate/approval-request/1`, `mandate/approval/1`. Version bumps are
    whole-number and breaking; verifiers reject unknown versions loudly.
+8. **Amounts** — protocol objects carry amounts in planck, the chain's
+   smallest native unit (`valuePlanck`). `MandateHub` counts in the unit
+   pallet-revive gives contracts: planck × the runtime constant
+   `Revive.NativeToEthRatio` (10^8 on Asset Hub). A client multiplies by that
+   ratio every amount it passes to the contract as an argument (a payment
+   value, a cap) and divides every amount it reads back. The value attached
+   to a call, such as the budget that funds a mandate, is native planck; the
+   pallet scales it.
 
 ## 1a. Transport mapping (normative — no ETH RPC anywhere)
 

@@ -153,15 +153,19 @@ const manifest = signBody<Manifest>(
 );
 writeFileSync(RECORD_DIR + "manifest.json", JSON.stringify(manifest));
 
+// MandateHub counts money in the contract-side unit: planck × the runtime's
+// Revive.NativeToEthRatio. Caps travel as call arguments, so they are scaled
+// here. The budget is the call's value, which the pallet scales by itself.
+const RATIO = BigInt(await api.constants.Revive.NativeToEthRatio());
 const now = BigInt(Math.floor(Date.now() / 1000));
 await hubCall(alice, hub, "createMandate", [
   "0x0000000000000000000000000000000000000000", bobH160,
   hashBody(manifest), "record/manifest.json",
   now + 30n * 86_400n, 0n, 86_400n,
-  25n * U, U / 2n, 20n * U, false, // 25 daily / 0.5 auto / 20 approval
-], 30n * 10_000_000_000_000n);
+  25n * U * RATIO, (U / 2n) * RATIO, 20n * U * RATIO, false, // 25 daily / 0.5 auto / 20 approval
+], 30n * U); // a budget of 30
 await hubCall(alice, hub, "setAllowlist", [1n, SINK, true]);
-log(`mandate ${c.grn}#1${c.r} issued — 0.5 auto / 20 approval / 25 daily · allowlist ${SINK.slice(0, 10)}…`);
+log(`mandate ${c.grn}#1${c.r} issued — budget 30 · 0.5 auto / 20 approval / 25 daily · allowlist ${SINK.slice(0, 10)}…`);
 client.destroy();
 
 // ---- 3. env + cheat-sheet -----------------------------------------------

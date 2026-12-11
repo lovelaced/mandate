@@ -7,6 +7,9 @@
  *   - ecrecover works on pallet-revive (spec decision 13.6)
  *   - the three bands + kill path behave on-chain, reads via ReviveApi.call
  *     dry-runs — the same substrate-native path the daemon/studio use.
+ *   - amounts: a payment moves exactly the planck it names, and the funded
+ *     budget bounds payments. The contract counts in planck × the runtime's
+ *     Revive.NativeToEthRatio, so every amount passed as an argument is scaled.
  *
  * Prereq: chopsticks running —
  *   npx @acala-network/chopsticks --config testing/chopsticks/paseo-asset-hub-next.yml
@@ -116,6 +119,23 @@ async function write(pair: typeof alice, fn: string, args: unknown[], value = 0n
   }));
 }
 
+// -------------------------------------------------------------------- units
+// U is one whole token in planck (10 decimals on Paseo Asset Hub). An amount
+// passed to the contract as an ARGUMENT is in the contract-side unit, planck ×
+// RATIO; `c()` does that. The value attached to a call is native planck.
+const U = 10_000_000_000n;
+const RATIO = BigInt(await api.constants.Revive.NativeToEthRatio());
+check("runtime exposes Revive.NativeToEthRatio", RATIO >= 1n, String(RATIO));
+const c = (planck: bigint) => planck * RATIO;
+const { encodeAddress } = await import("@polkadot/util-crypto");
+/** free native balance (planck) of an H160 that has no mapped account: pallet-revive pads it with 0xEE */
+async function freeOf(h160: Hex): Promise<bigint> {
+  const id = Uint8Array.from(Buffer.from(h160.slice(2).padEnd(64, "e"), "hex"));
+  const acct = await api.query.System.Account.getValue(encodeAddress(id, 0));
+  return BigInt(acct?.data?.free ?? 0n);
+}
+const ED = BigInt(await api.constants.Balances.ExistentialDeposit());
+
 // ------------------------------------------------------------ createMandate
 const DAY = 86_400n;
 const now = BigInt(Math.floor(Date.now() / 1000));
@@ -127,11 +147,11 @@ await write(alice, "createMandate", [
   now + 30n * DAY, // expiry
   0n, // heartbeatEvery
   DAY, // epochLen
-  25_000_000_000_000n, // capPerEpoch (25 PAS-ish)
-  500_000_000_000n, // autoCapPerAction
-  20_000_000_000_000n, // approvalCapPerAction
+  c(25n * U), // capPerEpoch: 25
+  c(U / 2n), // autoCapPerAction: 0.5
+  c(20n * U), // approvalCapPerAction: 20
   false,
-], 30_000_000_000_000n);
+], 30n * U); // budget: 30
 const mandateId = 1n;
 check("createMandate on-chain", (await read("sessionKeyOf", [mandateId])) === bobH160.toLowerCase() || String(await read("sessionKeyOf", [mandateId])).toLowerCase() === bobH160.toLowerCase());
 
@@ -139,21 +159,43 @@ const sink = "0x00000000000000000000000000000000000000AA";
 await write(alice, "setAllowlist", [mandateId, sink, true]);
 
 // ------------------------------------------------------------- band checks
-const [bandAuto] = (await read("canExecute", [mandateId, sink, 400_000_000_000n])) as [number, string];
-const [bandAppr] = (await read("canExecute", [mandateId, sink, 5_000_000_000_000n])) as [number, string];
-const [bandForb] = (await read("canExecute", [mandateId, sink, 21_000_000_000_000n])) as [number, string];
+const PAY = (4n * U) / 10n; // 0.4
+const [bandAuto] = (await read("canExecute", [mandateId, sink, c(PAY)])) as [number, string];
+const [bandAppr] = (await read("canExecute", [mandateId, sink, c(5n * U)])) as [number, string];
+const [bandForb] = (await read("canExecute", [mandateId, sink, c(21n * U)])) as [number, string];
 check("canExecute bands via ReviveApi dry-run", bandAuto === 2 && bandAppr === 1 && bandForb === 0, `got ${bandAuto},${bandAppr},${bandForb}`);
 
-await write(bob, "execute", [mandateId, sink, 400_000_000_000n, "0x"]);
+const sinkBefore = await freeOf(sink);
+await write(bob, "execute", [mandateId, sink, c(PAY), "0x"]);
 check("auto-band execute by session key", true);
+// The first payment to an account that does not exist yet also carries the
+// existential deposit, which the pallet takes from the caller, not the budget.
+const moved = (await freeOf(sink)) - sinkBefore;
+check("a 0.4 payment moves exactly 0.4 in native planck", moved === PAY || moved === PAY + ED, `sink gained ${moved} planck, expected ${PAY}`);
 
 let forbidden = false;
 try {
-  await write(bob, "execute", [mandateId, sink, 5_000_000_000_000n, "0x"]);
+  await write(bob, "execute", [mandateId, sink, c(5n * U), "0x"]);
 } catch (e) {
   forbidden = String(e).includes("REVERTED");
 }
 check("above-auto-cap execute() reverts on-chain", forbidden);
+
+// The budget is a real bound: a mandate funded with 0.3 cannot pay 0.4, even
+// though 0.4 is inside every cap.
+const thinId = (await read("nextMandateId")) as bigint;
+await write(alice, "createMandate", [
+  "0x0000000000000000000000000000000000000000", bobH160, "0x" + "22".repeat(32), "cid-e2e-thin",
+  now + 30n * DAY, 0n, DAY, c(25n * U), c(U / 2n), c(20n * U), false,
+], (3n * U) / 10n);
+await write(alice, "setAllowlist", [thinId, sink, true]);
+let overBudget = false;
+try {
+  await write(bob, "execute", [thinId, sink, c(PAY), "0x"]);
+} catch (e) {
+  overBudget = String(e).includes("REVERTED");
+}
+check("a payment larger than the funded budget reverts", overBudget);
 
 // -------------------------------------------- ecrecover / approval band 13.6
 const appKey = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
@@ -161,7 +203,7 @@ await write(alice, "setApprovalSigner", [mandateId, appKey.address]);
 
 const nonce = 1n;
 const deadline = now + 600n;
-const value = 5_000_000_000_000n;
+const value = c(5n * U); // 5, in the contract-side unit: this is the number the contract hashes
 // intentHash exactly as the contract computes it; block.chainid comes from
 // pallet-revive's ChainId runtime constant
 const evmChainId = BigInt(await api.constants.Revive.ChainId());
@@ -171,8 +213,10 @@ const intentHash = keccak256(encodeAbiParameters(
 ));
 const digest = keccak256(concatHex(["0x19457468657265756d205369676e6564204d6573736167653a0a3332", intentHash]));
 const sig = await appKey.sign({ hash: digest });
+const sinkBeforeApproved = await freeOf(sink);
 await write(bob, "executeWithApproval", [mandateId, sink, value, "0x", nonce, deadline, sig]);
 check("ecrecover on pallet-revive: approval-band execution with app-key ECDSA sig", true);
+check("an approved payment of 5 moves exactly 5", (await freeOf(sink)) - sinkBeforeApproved === 5n * U);
 
 let replayed = false;
 try {
@@ -186,7 +230,7 @@ check("approval nonce is single-use (replay rejected)", replayed);
 await write(alice, "pause", [mandateId]);
 let pausedBlocked = false;
 try {
-  await write(bob, "execute", [mandateId, sink, 100_000_000_000n, "0x"]);
+  await write(bob, "execute", [mandateId, sink, c(U / 10n), "0x"]);
 } catch (e) {
   pausedBlocked = String(e).includes("REVERTED");
 }
@@ -195,7 +239,7 @@ await write(alice, "unpause", [mandateId]);
 await write(alice, "revoke", [mandateId]);
 let revokedBlocked = false;
 try {
-  await write(bob, "execute", [mandateId, sink, 100_000_000_000n, "0x"]);
+  await write(bob, "execute", [mandateId, sink, c(U / 10n), "0x"]);
 } catch (e) {
   revokedBlocked = String(e).includes("REVERTED");
 }

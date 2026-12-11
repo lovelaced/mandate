@@ -3,6 +3,16 @@
  * WebSocket), no ETH RPC. Reads are free ReviveApi dry-runs; writes are
  * Revive.call extrinsics signed by the session key. The exact call shapes
  * were proven by the chopsticks e2e on the real Asset Hub Next runtime.
+ *
+ * Units. Everything this client takes and returns is in planck, the chain's
+ * smallest native unit. A contract on pallet-revive counts money in a finer
+ * unit: one planck is `Revive.NativeToEthRatio` of them (10^8 on Asset Hub,
+ * where the token has 10 decimals and contracts see 18). So every amount that
+ * travels as a contract ARGUMENT (a payment value, a cap) is multiplied by
+ * that ratio here, on the way in. The `value` attached to a call (funding a
+ * mandate) is native planck already; the pallet scales it, so it is passed
+ * through untouched. Skip the conversion and a payment moves 10^8 times less
+ * than it says while the funded budget stops bounding anything.
  */
 import { createClient, Binary } from "polkadot-api";
 import { getWsProvider } from "polkadot-api/ws";
@@ -129,6 +139,27 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
   const signer = getPolkadotSigner(sessionPair.publicKey, "Sr25519", (m) => sessionPair.sign(m));
   const origin = sessionPair.address;
 
+  /** Contract units per planck, read once from the runtime. */
+  let ratio: Promise<bigint> | null = null;
+  const nativeToEthRatio = (): Promise<bigint> =>
+    (ratio ??= (async () => {
+      let raw: unknown;
+      try {
+        raw = await api.constants.Revive.NativeToEthRatio();
+      } catch (e) {
+        ratio = null; // let the next call try again
+        if (/not found|incompatible|undefined/i.test(String(e))) {
+          throw new Error(`this chain's runtime has no Revive.NativeToEthRatio constant: ${String(e).slice(0, 120)}`);
+        }
+        throw new TransportError(`NativeToEthRatio: chain unreachable — ${String(e).slice(0, 120)}`);
+      }
+      const n = BigInt(raw as number | bigint);
+      if (n < 1n) throw new Error(`Revive.NativeToEthRatio is ${n}; expected a positive integer`);
+      return n;
+    })());
+  /** planck → the unit MandateHub counts in */
+  const toContract = async (planck: bigint): Promise<bigint> => planck * (await nativeToEthRatio());
+
   /** Raw dry-run: separates a TRANSPORT failure (RPC unreachable — the caller
    *  must retry, never treat as a result) from a chain-level outcome. */
   async function rawDryRun(fn: string, args: unknown[], value = 0n, from = origin) {
@@ -188,7 +219,7 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
 
   return {
     async canExecute(id, target, value) {
-      const [band, reason] = (await dryRun("canExecute", [id, target, value])) as [number, string];
+      const [band, reason] = (await dryRun("canExecute", [id, target, await toContract(value)])) as [number, string];
       return { band: band as Band, reason };
     },
     async nextMandateId() {
@@ -198,8 +229,12 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
       const id = (await dryRun("nextMandateId", [])) as bigint; // the id this call will take
       const { txHash } = await submit(
         "createMandate",
-        [a.guardian, a.sessionKey, a.manifestHash, a.manifestCid, a.expiry, a.heartbeatEvery, a.epochLen, a.capPerEpoch, a.autoCapPerAction, a.approvalCapPerAction, a.approveUnknownTargets],
-        a.fund
+        [
+          a.guardian, a.sessionKey, a.manifestHash, a.manifestCid, a.expiry, a.heartbeatEvery, a.epochLen,
+          await toContract(a.capPerEpoch), await toContract(a.autoCapPerAction), await toContract(a.approvalCapPerAction),
+          a.approveUnknownTargets,
+        ],
+        a.fund // call value: native planck, scaled by the pallet
       );
       return { id, txHash };
     },
@@ -211,12 +246,13 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
       return (await dryRun("isLive", [id])) as boolean;
     },
     async execute(id, target, value, data = "0x") {
-      return submit("execute", [id, target, value, data], 0n);
+      return submit("execute", [id, target, await toContract(value), data], 0n);
     },
     async checkpoint(id, root, fromSeq, toSeq) {
       await submit("checkpoint", [id, root, fromSeq, toSeq]);
     },
-    setCaps: (id, cap, auto, ask, unknown, epochLen) => submit("setCaps", [id, cap, auto, ask, unknown, epochLen]),
+    setCaps: async (id, cap, auto, ask, unknown, epochLen) =>
+      submit("setCaps", [id, await toContract(cap), await toContract(auto), await toContract(ask), unknown, epochLen]),
     setAllowlist: (id, target, ok) => submit("setAllowlist", [id, target, ok]),
     setExpiry: (id, expiry) => submit("setExpiry", [id, expiry]),
     setHeartbeatEvery: (id, hb) => submit("setHeartbeatEvery", [id, hb]),
