@@ -1,181 +1,159 @@
-<div align="center">
-
 # Mandate
 
-*Put your AI agent on a leash you can prove — and cut — on Polkadot.*
+Mandate puts an AI agent's spending limits in a smart contract on Polkadot, instead of in a prompt it might ignore. The agent's budget stays in the contract, which pays only the addresses you listed, only up to the caps you set, and only until you stop it. Everything the agent does or declines goes into a signed record that anyone can check.
 
-[![tests](https://img.shields.io/badge/tests-72%20passing-brightgreen?style=flat-square)](#verify-everything-yourself)
-[![network](https://img.shields.io/badge/network-Paseo%20Next%20v2-e6007a?style=flat-square)](spec/VERSIONS.md)
-[![spec](https://img.shields.io/badge/spec-mandate%2F*%2F1-blue?style=flat-square)](spec/PROTOCOL.md)
+**This is an early prototype.** It runs end to end on a local copy of Paseo Asset Hub Next, a Polkadot test network that runs contracts. Nothing is deployed on a public network, no AI model is connected yet (the agent is a script that repeats one fixed payment), the contracts are unaudited, and the code has no license. Details: [what works and what doesn't yet](#what-works-and-what-doesnt-yet).
 
-<img src="assets/screenshots/hero-landing.png" alt="Mandate studio — an AI agent that paid the bills, asked before the big ones, and stopped the moment its owner said stop, provably" width="820">
+- **Set limits the agent can't change.** A cap per payment, a cap per day or week, an expiry date, and a list of allowed addresses live in the contract, which checks them before any payment moves.
+- **Stop it whenever you like.** Pausing is reversible. Revoking is permanent and sends the unspent budget back to you.
+- **Get a receipt for everything.** Each payment, refusal, and stop becomes a signed receipt that carries the hash of the one before, so the record can't be edited quietly.
+- **Check the record yourself.** The `watcher` command re-checks a record offline and names the first receipt that was changed, removed, or held back.
 
-</div>
+## Run it on your machine
 
-Mandate lets you run an AI agent that spends real funds — using your Anthropic key, your OpenAI account, or a model on your own hardware — while the **chain, not the vendor, enforces what it can do**. The AI never touches the chain directly. It holds no funds and no authority. Everything it does flows through an on-chain **mandate**: spending caps you set, a list of recipients you chose, an expiry date, and four independent ways to kill it. Every action it takes — and every action it *declines* — leaves a signed, hash-chained receipt that anyone can verify without trusting you, us, or the agent.
-
-The thesis in one line: **don't put the AI on the chain — put its leash on the chain.**
-
----
-
-## Features
-
-- **Your keys stay yours** — the agent's authority lives in a contract you own; revoke it from your phone and the daemon halts within a block
-- **Ask-me-first spending bands** — "up to 0.5 on its own, 0.5–20 asks my phone, never more than 25 a day" is enforced *in the contract*, not in a config file the agent could ignore
-- **Bring any brain** — Anthropic API, any OpenAI-compatible endpoint, or pinned local weights; same leash, same receipts, honest labels for each
-- **Receipts for everything** — each action is a signed receipt, hash-chained to the last and anchored to the chain by Merkle checkpoints; tampering, gaps, and withheld data are detected and named
-- **A verifier you can read in one sitting** — the `watcher` CLI is ~200 lines; "don't trust the dashboard" is the product's own advice
-- **One shared contract, no per-agent deploy** — `MandateHub` is a permissionless public good; anyone issues a mandate on it and owns only their own
-- **No token, no custody, no ETH RPC** — commitments on-chain, data off-chain, all access substrate-native
-
-## Quick start
-
-### Try the whole stack in one command
-
-Stand up a private copy of the **real** Paseo Asset Hub Next runtime (a chopsticks fork — real pallet-revive), deploy the contracts, and get a live mandate to drive with the CLI, daemon, studio, and watcher:
+You need Node 22 or newer and an internet connection.
 
 ```bash
+git clone https://github.com/lovelaced/mandate && cd mandate
 npm install && npm run build && npm run build:pvm
-npm run local            # deploys + issues a mandate + prints a cheat-sheet; Ctrl-C to tear down
+npm run local
 ```
 
-Full walkthrough: [`docs/LOCAL.md`](docs/LOCAL.md).
+`npm run local` starts a private copy of that test network, deploys the contracts to it, and creates mandate #1 with a budget and one allowed address. It stays up until you press Ctrl-C:
 
-### Or set up a real agent — two tools, five minutes
+```
+══ local testnet ready ══
 
-`mandated` sets the leash; [`dot`](https://paritytech.github.io/polkadot-cli/) (polkadot-cli) handles the chain. Keys and funding are `dot`; issuing the mandate is one command:
+  chain   ws://localhost:8000   (chopsticks fork of Paseo Asset Hub Next)
+  hub     0x5801b439a678d9d3a68b8019da6a4abfa507de11
+  mandate #1  ·  owner //Alice  ·  session //Bob
+```
+
+The first run fetches two tools through npx, the resolc contract compiler and the Chopsticks chain forker, which take about 360 MB on disk. Each start also reads chain state from the network's public endpoint. It sends no transactions there.
+
+In a second terminal, load the addresses the setup wrote and ask how mandate #1 is doing:
 
 ```bash
-# chain prep with dot: a session key + its H160, fund it, map it
-dot account create session
-SESSION_H160=$(dot account inspect session --json | jq -r .h160)
-dot paseo-asset-hub-next.tx.Balances.transferKeepAlive session 20000000000 --from owner
-dot paseo-asset-hub-next.tx.Revive.map_account --from session
-
-# issue the mandate: builds + signs the rulebook, binds its hash on-chain, funds it
-mandated create --hub <HUB> --session $SESSION_H160 --preset dca \
-  --brain anthropic --model-id claude-sonnet-5 --allow <venue> --fund 500000000000
-
-# run it
-mandated up --hub <HUB> --mandate 7 --target <venue> --value 10000000000 --interval 86400000
+source ops/local.env
+mandated() { node daemon/dist/src/index.js "$@" --hub $MANDATE_HUB --ws $MANDATE_WS --dev-seal; }
+watcher()  { node watcher-cli/dist/index.js "$@"; }
+mandated status --mandate 1
 ```
 
-The complete hands-on guide — both tools woven together, with real use cases — is **[`docs/GUIDE.md`](docs/GUIDE.md)** (also on the studio site under **Guide**).
+```
+mandate #1 is alive — the agent may act inside its rules
+```
 
-## Put it in the hands of an agent
+The two functions are shorthand for this page: `mandated` is the command line for the agent and its owner, with the three options every local command needs, and `watcher` is the record checker.
 
-Both CLIs speak fluent JSON and are built to be driven by an AI assistant. Hand them to one and a plain-English sentence becomes a live, hard-capped, fully-auditable financial agent — the power isn't that the AI can do *more*, it's that you can safely let it, because the leash is on the chain and not in a prompt.
+## Let the agent pay, then stop it
 
-<div align="center">
-<img src="assets/screenshots/guide-agent-showcase.png" alt="An AI assistant translating 'buy 1 PAS of DOT daily, max 10 a week, stop if I go quiet' into dot and mandated commands that issue a live, capped mandate" width="820">
-</div>
+<img src="assets/screenshots/agent-run-and-revoke.gif" alt="A terminal split in two. Above, the agent sends three payments to its allowed address. Below, the owner revokes the mandate, the contract refuses the fourth payment, and the agent halts. The watcher then reports that all 9 receipts verify." width="820">
 
-## Every action leaves a receipt
-
-Each agent has a public page — no login — showing every payment and refusal as a plain sentence, with one verification row per rule and a running total. It reads like a bank statement that checks its own math.
-
-<div align="center">
-<img src="assets/screenshots/agent-record.png" alt="An agent's public record: four payments totalling 11.00 PAS, one approved by the owner, each with an evidence drawer and a verified checkpoint" width="820">
-</div>
-
-And because dashboards can lie, the same record verifies offline with no help from this site:
+Above, the agent pays its one allowed address. Below, the owner revokes the mandate: the contract refuses the payment in flight, the agent halts, and the watcher confirms the record it left. Waits for new blocks are shortened in the recording. The real run takes about 40 seconds.
 
 ```bash
-node watcher-cli/dist/index.js verify --file receipts.jsonl --manifest manifest.json
-# → {"ok":true,"receipts":5,"rulesChecked":[...],"firstFailure":null}
+# terminal A, the agent: pays the allowed address until something stops it
+mandated up --mandate 1 --target $MANDATE_SINK \
+  --manifest studio/public/record/manifest.json \
+  --record studio/public/record --wal /tmp/mandate-local-wal
+
+# terminal B, the owner: stop it, then check the record it left
+mandated revoke --mandate 1 --yes
+watcher verify --file studio/public/record/receipts.jsonl \
+  --manifest studio/public/record/manifest.json
 ```
 
-## Bring your own model
+Each terminal needs the three setup lines from the section above.
 
-Your API key never appears in the manifest, on any chain, in receipts, or in logs — it enters through an env var and stays on your machine. CI greps every published artifact for key-shaped strings.
+> [!WARNING]
+> The amounts on screen are mislabeled in this build. A payment printed as `0.40 PAS` moves 40 planck, which is 0.000000004 PAS (a planck is the smallest unit of the PAS test token). Caps are off by the same factor, so they still bound the payments. The budget you fund is not affected.
 
-```bash
-export MANDATE_ANTHROPIC_KEY=sk-ant-...                     # Anthropic
-export MANDATE_OPENAI_KEY=sk-...                            # OpenAI / OpenRouter / vLLM / Ollama / llama.cpp
-export MANDATE_OPENAI_BASE_URL=https://api.openai.com/v1
-ops/hash-weights.sh ./models/llama-3.3-70b-q4_K_M.gguf     # local pinned weights (the sovereignty option)
+`mandated help` lists the other commands: `create` issues a mandate from a preset such as `dca`, `rules` changes its limits, and `pause` and `unpause` stop and restart it. Every command except `up` prints one JSON object when you add `--json`, so a script or an AI assistant can drive it.
+
+## How the limits are enforced
+
+```
+  you, with the owner key               the agent, with a session key
+  create · fund · set limits            asks to pay, one request at a time
+  pause · revoke                        files a fingerprint of its receipts
+           │                                          │
+           ▼                                          ▼
+  ┌───────────────────────────────────────────────────────────────────┐
+  │ MandateHub contract                                               │
+  │ holds the budget and checks every request against the mandate:    │
+  │ is the address on the list, is the amount under the caps, is the  │
+  │ mandate still live                                                │
+  └─────────────────────────────────┬─────────────────────────────────┘
+                                    │ pays, or refuses
+                                    ▼
+                                recipient
+
+  agent ───► record on disk: a signed receipt per payment, refusal, or stop
+                ▲
+  watcher ──────┘ re-checks every receipt with nothing but the files
 ```
 
-The choice is labeled honestly, in public, forever:
+A **mandate** is one agent's entry in the contract: a budget, limits, and two keys. The **owner key** is yours, and only it can change the limits or revoke. The **session key** lives with the agent. It holds none of the budget, only enough for transaction fees, and can do two things: ask the contract to pay, and file a fingerprint of its receipts.
 
-| Mode | What's verified | Badge on the agent's page |
-|---|---|---|
-| Hosted (Anthropic / OpenAI) | every action, approval, and spend | "hosted model — actions provable, outputs not re-executable" |
-| Local pinned weights, temp 0 | all of the above **plus** outputs are re-execution-challengeable | "pinned open weights — challengeable" |
+A payment goes through when the address is on the list, the amount is under the per-payment cap, and the period's cap has room. Anything else is refused, and so is every request once the mandate is paused, revoked, or expired, or you have missed a check-in you asked for. A stolen session key gets no further: each period it can spend what is left under the cap, to listed addresses, until you revoke.
 
-One thing the chain cannot do: cap your API bill. The daemon enforces a local per-epoch inference budget and halts (with a receipt saying why) when it's spent — set a provider-console budget as the backstop.
+The agent signs a **receipt** for each payment, refusal, and stop, and each one carries the hash of the one before: change a byte and the signature fails, remove a receipt and the chain breaks. Every 32 receipts or 10 minutes, and whenever it stops, the agent stores a fingerprint of the batch (a Merkle root) in the contract. The **rulebook** is a file the owner signs that names the agent's model, prompt, and policy. The contract stores its hash, and the watcher checks that every receipt names the same model.
 
-## The two tools
+## See a record in the browser
 
-`mandated` never reimplements chain plumbing — it calls one contract and writes receipts. Everything else is `dot`.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/audit-record-dark.png">
+  <img src="assets/screenshots/audit-record-light.png" alt="The studio's Audit page listing a record as plain sentences: payments of 0.40 to the allowed address, each confirmed on-chain, then a payment stopped by the owner's kill switch. The first payment's evidence is open, showing four passed checks." width="700">
+</picture>
 
-| Tool | Does | Reach for it when… |
-|---|---|---|
-| **`dot`** ([polkadot-cli](https://paritytech.github.io/polkadot-cli/)) | keys, funding, mapping, balances, transfers, storage, events, XCM, governance | you move or read anything on-chain that isn't the leash |
-| **`mandated`** | issue a mandate, set the bands, run the agent, kill it, produce receipts | you're bounding what the agent may do |
+The studio is a web app in this repo. Its Audit page runs the watcher's checks in your browser on a record you open, and lists each receipt as a sentence. This is the record from the run above. Its summary counts four payments and 1.60 spent. Three landed, and the fourth is the one the contract refused.
 
-```bash
-mandated create   --hub <HUB> --session <H160> --preset <name>   # issue a mandate
-mandated rules list                                              # every preset, in plain words
-mandated status   --mandate 7                                    # alive? what may it do?
-mandated pause / revoke --mandate 7 [--yes]                      # kill switches (owner)
-mandated playbook                                                # recipes: setup preamble + dca, allowance, notary, …
+To open your own record, run `npm run dev -w @mandate/studio` and add this to the address it prints:
+
+```
+#/audit?src=record/receipts.jsonl&manifest=record/manifest.json
 ```
 
-Every command takes `--json` for scripts and AI agents.
+A hosted copy is at [jet.tf/mandate](https://jet.tf/mandate/). Its Registry page shows a built-in sample agent, not live ones.
 
-## Verify everything yourself
+## Documentation
 
-Nothing here requires trusting this repo's authors — that's the point.
+| Page | Who it's for |
+| :--- | :----------- |
+| [Local testnet](docs/LOCAL.md) | Going further with the local setup: a second mandate, pausing, the studio |
+| [Guide](docs/GUIDE.md) | Running an agent on the public test network with `dot`, a Polkadot command-line tool. It describes the intended flow, and parts of it aren't built yet |
+| [Protocol](spec/PROTOCOL.md) | Implementers: receipt and checkpoint formats, signing, the rules a watcher applies |
+| [Testing](docs/TESTING.md) | Contributors: the test layers and what each proves |
+| [Roadmap](docs/ROADMAP.md) | What comes next, by milestone |
+| [Runbook](ops/RUNBOOK.md) | Operators: deploying the contracts |
 
-```bash
-npm install && npm run build
+## What works and what doesn't yet
 
-npm test                                  # protocol vectors, adversarial cases, crash drills
-node watcher-cli/dist/index.js vectors    # golden vectors: JCS, hashes, chains, Merkle, announcements
-cd contracts && forge test                # 48 tests: bands, kill paths, epoch caps, escrow, disputes, fuzz
-```
+Working today on the local copy of the network: creating and funding a mandate, both caps, the allowed list, pause and revoke, receipts with their fingerprints in the contract, and offline checking of a record. The contract tests also cover expiry, the check-in timer, owner-approved payments, and an escrow contract for paid tasks.
 
-Adversarial cases are first-class tests: a tampered byte fails the signature rule, a suppressed receipt is a chain gap, a hidden receipt body is named `DATA WITHHELD`, a replayed approval is consumed-nonce-rejected — each one demonstrated *and* caught in CI.
+Not there yet:
 
-## How it works
+- The contracts aren't deployed on any public network, so the guide's public steps start with deploying them yourself.
+- No AI model is involved. `mandated up` repeats one fixed payment, the `--brain` and `--model-id` options only label the rulebook, and nothing reads a model API key.
+- The agent can't ask you to approve a larger payment. The contract accepts owner-signed payments above the automatic cap, but the agent only records a refusal.
+- Records stay on the agent's disk. Publishing them to Polkadot's statement store and Bulletin chain is written but not connected to `mandated up`.
+- The watcher doesn't read the chain. It checks signatures, the hash chain, and the rulebook, not whether a payment or a fingerprint is in the contract.
+- Known bugs: amounts and caps are mislabeled as described above, the studio counts a payment the contract refused, and `mandated up` ignores `--json`.
 
-Three planes, each doing the one job it's shaped for:
-
-| Plane | Where | Holds | Lifetime |
-|---|---|---|---|
-| **Authority** | `MandateHub` + `TaskEscrow` on Paseo Asset Hub (pallet-revive) | caps, allowlist, expiry, approvals, checkpoints, disputes, kill switch | permanent |
-| **Liveness** | Statement store (People chain) | 512-byte signed receipt *announcements* — the hash chain travels here | TTL-bounded |
-| **Content** | Bulletin chain | manifests, receipt bodies (batched), evidence bundles | ~2 weeks, renewable |
-
-Permanence comes from Merkle checkpoints of the receipt stream posted on-chain every 32 receipts or 10 minutes. The raw stream can expire; the *commitments* cannot. An agent that announces a receipt but hides its body is caught: the announcement pins the hash forever.
-
-All chain access is substrate-native via polkadot-api over WebSocket — there is no Ethereum RPC anywhere in this system. `spec/` is the root of truth; when code and spec disagree, the code is wrong.
-
-## What this does NOT do (read before trusting it)
-
-- It does **not** verify the semantic quality of any output, and hosted-model outputs are labeled *not re-executable* rather than pretended otherwise
-- A compromised daemon host is **bounded, not prevented**: blast radius = remaining epoch cap + gas dust; rotate/revoke is the response
-- The v1 dispute arbiter is per-mandate owner-set (centralized, stated in the threat model); API spend limits are daemon-local, not chain-enforced
-
-The full threat model, including everything uncovered, ships publicly in [`spec/PROTOCOL.md`](spec/PROTOCOL.md) and `docs/`.
-
-## Project status
-
-| Piece | State |
-|---|---|
-| `spec/` — schemas, protocol, golden vectors | ✅ all implementations pass them in CI |
-| `packages/core` — canonicalization, hashing, Merkle, receipts, announcements, verifier | ✅ 18 tests incl. adversarial |
-| `contracts/` — three-band `MandateHub`, `TaskEscrow` | ✅ 48 forge tests; on-chain deploy (resolc → PolkaVM) pending a funded key |
-| `daemon/` — main loop, WAL, attestor, checkpointer, Hub client, transports | ✅ chaos drills green; DCA agent + kill drill run on-chain (chopsticks) |
-| CLI — `create`, `up`, `rules`, `status`, `pause`/`revoke`/`heartbeat`, `playbook` | ✅ full setup path (`create` → `up` → verify) proven end-to-end on the local fork; all support `--json` |
-| `watcher-cli` | ✅ offline verify + vectors + announcement/withholding checks |
-| `studio/` — glass box, guide, transparency console, wizard shell | ✅ scaffold; Hub reads wired; GitHub Pages deploy ready (`.github/workflows/pages.yml`); live feeds pending |
-| Planner + provider adapters (Anthropic / OpenAI-compatible / local) | ⏳ next |
-| Approvals push flow, escrow demo, dotNS deploy | ⏳ see [docs/ROADMAP.md](docs/ROADMAP.md) |
+Nothing here has had a security audit. The test workflow has never run, because it watches a `main` branch and this repo's branch is `master`.
 
 ## Contributing
 
-Start with [`spec/PROTOCOL.md`](spec/PROTOCOL.md) (the truth), then `CLAUDE.md` (build/test commands and hard rules — the repo contains zero secrets and CI enforces it). The golden vectors in `spec/vectors/` were generated once with a dev-only key; regenerating them is a protocol event, not a chore.
+[The protocol spec](spec/PROTOCOL.md) is the source of truth: when the code and the spec disagree, the code is wrong. The test vectors in `spec/vectors/` are part of the protocol, so regenerating them is a protocol change. Keep secrets out of the repo, rulebooks, receipts, and logs.
 
-License: not yet chosen — do not vendor this code until one lands.
+```bash
+npm test                                  # protocol vectors, tampering cases, crash recovery
+node watcher-cli/dist/index.js vectors    # the watcher against the same vectors
+(cd contracts && forge test)              # the contract's rules; needs Foundry
+npm run e2e:revive                        # contracts on the local chain; needs `npm run local`
+```
+
+## License
+
+No license has been chosen yet. Until one is added, please don't copy this code into other projects.

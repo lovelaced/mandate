@@ -1,0 +1,8 @@
+# Shell setup for both panes of the README demo. These are the same three
+# lines the README's quick start asks you to run, plus a plain prompt.
+source ops/local.env
+mandated() { node daemon/dist/src/index.js "$@" --hub $MANDATE_HUB --ws $MANDATE_WS --dev-seal; }
+watcher()  { node watcher-cli/dist/index.js "$@"; }
+
+PS1='\[\e[38;2;250;82;127m\]$\[\e[0m\] '
+PS2='  '
