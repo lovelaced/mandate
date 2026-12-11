@@ -64,12 +64,9 @@ watcher verify --file studio/public/record/receipts.jsonl \
   --manifest studio/public/record/manifest.json
 ```
 
-Each terminal needs the three setup lines from the section above.
+Each terminal needs the three setup lines from the section above. Ctrl-C in the agent's terminal also ends the run cleanly: the agent writes a closing receipt and a last fingerprint before it exits.
 
-> [!WARNING]
-> The amounts on screen are mislabeled in this build. A payment printed as `0.40 PAS` moves 40 planck, which is 0.000000004 PAS (a planck is the smallest unit of the PAS test token). Caps are off by the same factor, so they still bound the payments. The budget you fund is not affected.
-
-`mandated help` lists the other commands: `create` issues a mandate from a preset such as `dca`, `rules` changes its limits, and `pause` and `unpause` stop and restart it. Every command except `up` prints one JSON object when you add `--json`, so a script or an AI assistant can drive it.
+`mandated help` lists the other commands: `create` issues a mandate from a preset such as `dca`, `rules` changes its limits, and `pause` and `unpause` stop and restart it. Every command prints JSON when you add `--json`, so a script or an AI assistant can drive it: one object per command, and for `up` one object per event, one per line.
 
 ## How the limits are enforced
 
@@ -94,9 +91,9 @@ Each terminal needs the three setup lines from the section above.
   watcher ──────┘ re-checks every receipt with nothing but the files
 ```
 
-A **mandate** is one agent's entry in the contract: a budget, limits, and two keys. The **owner key** is yours, and only it can change the limits or revoke. The **session key** lives with the agent. It holds none of the budget, only enough for transaction fees, and can do two things: ask the contract to pay, and file a fingerprint of its receipts.
+A **mandate** is one agent's entry in the contract: a budget, limits, and two keys. The **owner key** is yours, and only it can change the limits or revoke. If you name a guardian address when you create the mandate, it can pause the agent and nothing else. The **session key** lives with the agent. It holds none of the budget, only enough for transaction fees, and can do two things: ask the contract to pay, and file a fingerprint of its receipts.
 
-A payment goes through when the address is on the list, the amount is under the per-payment cap, and the period's cap has room. Anything else is refused, and so is every request once the mandate is paused, revoked, or expired, or you have missed a check-in you asked for. A stolen session key gets no further: each period it can spend what is left under the cap, to listed addresses, until you revoke.
+A payment goes through when the address is on the list, the amount is under the per-payment cap, the period's cap has room, and the budget covers it. Anything else is refused, and so is every request once the mandate is paused, revoked, or expired, or you have missed a check-in you asked for. A stolen session key gets no further: each period it can spend what is left under the cap, to listed addresses, until you revoke.
 
 The agent signs a **receipt** for each payment, refusal, and stop, and each one carries the hash of the one before: change a byte and the signature fails, remove a receipt and the chain breaks. Every 32 receipts or 10 minutes, and whenever it stops, the agent stores a fingerprint of the batch (a Merkle root) in the contract. The **rulebook** is a file the owner signs that names the agent's model, prompt, and policy. The contract stores its hash, and the watcher checks that every receipt names the same model.
 
@@ -104,10 +101,10 @@ The agent signs a **receipt** for each payment, refusal, and stop, and each one 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/audit-record-dark.png">
-  <img src="assets/screenshots/audit-record-light.png" alt="The studio's Audit page listing a record as plain sentences: payments of 0.40 to the allowed address, each confirmed on-chain, then a payment stopped by the owner's kill switch. The first payment's evidence is open, showing four passed checks." width="700">
+  <img src="assets/screenshots/audit-record-light.png" alt="The studio's Audit page listing a record as plain sentences: three payments of 0.40 to the allowed address, each confirmed on-chain, then a fourth that did not go through because the owner's kill switch stopped it. The first payment's evidence is open, showing four passed checks, and the total reads 1.20 PAS." width="700">
 </picture>
 
-The studio is a web app in this repo. Its Audit page runs the watcher's checks in your browser on a record you open, and lists each receipt as a sentence. This is the record from the run above. Its summary counts four payments and 1.60 spent. Three landed, and the fourth is the one the contract refused.
+The studio is a web app in this repo. Its Audit page runs the watcher's checks in your browser on a record you open, and lists each receipt as a sentence. This is the record from the run above: three payments of 0.40 that landed, then the fourth, which the contract refused once the owner revoked.
 
 To open your own record, run `npm run dev -w @mandate/studio` and add this to the address it prints:
 
@@ -139,9 +136,8 @@ Not there yet:
 - The agent can't ask you to approve a larger payment. The contract accepts owner-signed payments above the automatic cap, but the agent only records a refusal.
 - Records stay on the agent's disk. Publishing them to Polkadot's statement store and Bulletin chain is written but not connected to `mandated up`.
 - The watcher doesn't read the chain. It checks signatures, the hash chain, and the rulebook, not whether a payment or a fingerprint is in the contract.
-- Known bugs: amounts and caps are mislabeled as described above, the studio counts a payment the contract refused, and `mandated up` ignores `--json`.
 
-Nothing here has had a security audit. The test workflow has never run, because it watches a `main` branch and this repo's branch is `master`.
+Nothing here has had a security audit.
 
 ## Contributing
 
