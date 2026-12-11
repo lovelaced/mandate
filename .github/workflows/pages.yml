@@ -3,10 +3,10 @@ name: pages
 # build the `studio-size` CI job proves. The app is a hash-routed SPA with a
 # relative Vite base ("./"), so it works unchanged under the repo subpath —
 # no 404 rewrites needed. To enable: repo Settings → Pages → Source = GitHub
-# Actions (one-time), then push to main.
+# Actions (one-time), then push to master.
 on:
   push:
-    branches: [main]
+    branches: [master]
     paths: ["studio/**", "packages/**", ".github/workflows/pages.yml"]
   workflow_dispatch: {}
 
