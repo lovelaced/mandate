@@ -31,6 +31,29 @@ npx polkadot-app-deploy <repo>/studio/dist mandateapp.paseo --js-merkle
 Open it on the phone with `polkadotapp://mandateapp.paseo/`. Only nightly and
 debug builds of the app open names that aren't built in.
 
+### The chat worker (Mandate's room in Chats)
+
+The worker is a separate bundle published on `worker.mandateapp.paseo`:
+
+```sh
+npm run build:worker -w @mandate/studio          # studio/dist-worker/worker.js, ASCII only
+npx polkadot-app-deploy <repo>/studio/dist-worker worker.mandateapp.paseo --js-merkle --no-manifest
+```
+
+`studio/polkadot-app-deploy.config.mjs` describes the product (name, line,
+icon) and its two executables, the page and the worker with `includes.chat`.
+Deploying `studio/dist` with that config is meant to write the `manifest`
+record on `mandateapp.paseo` and the `executable` record on the worker's name,
+which is what gives Mandate's page "Proceed in chat" in the app.
+
+That last step doesn't work yet for a name a phone owns: version 0.24 of the
+deploy tool signs the manifest records with its default key, not the
+signed-in session, and the name registry refuses it (`setResolver` reverts).
+Until that's fixed, a nightly reaches the room through Settings → Debug menu →
+Product bots → Add product: `mandateapp.paseo`, script URL
+`https://worker.mandateapp.paseo/worker.js`. The worker then starts with the
+app, opens the Mandate room, and keeps running while the app is alive.
+
 ## Earlier notes (July 2026)
 
 Verified against dotli-community (`packages/{config,content,resolver,sandbox-checker,ui}`,
