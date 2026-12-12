@@ -8,6 +8,9 @@ pragma solidity ^0.8.24;
 ///         paths (revoke, pause, heartbeat lapse, expiry). A session key has no
 ///         authority except through execute()/executeWithApproval(), so every
 ///         value-bearing action leaves an event trail by construction.
+///         The owner may link up to four phone accounts (the Polkadot app's
+///         Mandate account) that can approve or decline the agent's requests,
+///         pause, and revoke. A phone can never unpause or change the rules.
 /// @dev Deployed on Paseo Asset Hub via Revive/REVM. Clarity over gas.
 contract MandateHub {
     // ---------------------------------------------------------------- types
@@ -79,6 +82,41 @@ contract MandateHub {
     ///         (spec decision 13.6).
     mapping(uint64 => address) public approvalSignerOf;
 
+    // Phones: accounts the owner links (the Polkadot app's Mandate account on
+    // the owner's phone). A phone may approve or decline the agent's requests,
+    // pause, and revoke. It cannot unpause, change caps or the allowed list, or
+    // link other phones.
+    uint8 public constant MAX_PHONES = 4;
+    uint64 public constant MAX_INVITE_WINDOW = 1 days;
+    mapping(uint64 => mapping(address => bool)) public isPhone;
+    mapping(uint64 => uint8) public phoneCount;
+    /// @notice A one-time invite: the address of a throwaway secp256k1 key the
+    ///         owner's computer made. The phone proves it holds the key by
+    ///         signing its own address, so a copied transaction is useless.
+    mapping(uint64 => address) public phoneInviteKey;
+    mapping(uint64 => uint64) public phoneInviteDeadline;
+
+    // Approval requests: one per mandate at a time, opened by the session key
+    // for a payment in the approval band, answered by a phone or the owner.
+    uint64 public constant MAX_APPROVAL_WINDOW = 1 hours;
+    uint8 public constant REQ_NONE = 0;      // never asked
+    uint8 public constant REQ_OPEN = 1;      // waiting for an answer
+    uint8 public constant REQ_APPROVED = 2;  // may be paid until the deadline
+    uint8 public constant REQ_DECLINED = 3;
+    uint8 public constant REQ_PAID = 4;
+    uint8 public constant REQ_CANCELLED = 5; // session key rotated or a phone unlinked
+    uint8 public constant REQ_EXPIRED = 6;   // reported by the view only: open or approved past the deadline
+
+    struct ApprovalRequest {
+        uint64  number;      // 1, 2, 3… per mandate
+        address target;
+        uint128 value;
+        bytes32 dataHash;    // keccak256 of the call data; keccak256("") for a plain payment
+        uint64  deadline;    // unix seconds; nothing happens after it
+        uint8   state;
+    }
+    mapping(uint64 => ApprovalRequest) private _requests;
+
     bool private _entered;
 
     // --------------------------------------------------------------- events
@@ -103,6 +141,14 @@ contract MandateHub {
     event Resolved(uint64 indexed disputeId, bool operatorAtFault, uint128 moved);
     event ArbiterSet(uint64 indexed id, address indexed arbiter);
     event ApprovalSignerSet(uint64 indexed id, address indexed signer);
+    event PhoneInvited(uint64 indexed id, address inviteKey, uint64 deadline);
+    event PhoneLinked(uint64 indexed id, address indexed phone);
+    event PhoneUnlinked(uint64 indexed id, address indexed phone);
+    event ApprovalRequested(uint64 indexed id, uint64 indexed number, address target, uint128 value, bytes32 dataHash, uint64 deadline, bytes32 requestHash);
+    event RequestApproved(uint64 indexed id, uint64 indexed number, address indexed by);
+    event RequestDeclined(uint64 indexed id, uint64 indexed number, address indexed by);
+    event RequestCancelled(uint64 indexed id, uint64 indexed number);
+    event RequestPaid(uint64 indexed id, uint64 indexed number, bytes32 requestHash);
 
     // --------------------------------------------------------------- errors
 
@@ -127,6 +173,12 @@ contract MandateHub {
     error Reentrancy();
     error BadParams();
     error DisputeState();
+    error NotPhoneOrOwner();
+    error TooManyPhones();
+    error BadInvite();
+    error RequestStillOpen();
+    error NoSuchRequest();
+    error DataMismatch();
 
     // ------------------------------------------------------------ modifiers
 
@@ -308,6 +360,7 @@ contract MandateHub {
         if (newKey == address(0)) revert BadParams();
         address old = mandates[id].sessionKey;
         mandates[id].sessionKey = newKey;
+        _cancelRequest(id);
         emit SessionKeyRotated(id, old, newKey);
     }
 
@@ -347,11 +400,168 @@ contract MandateHub {
         emit ApprovalSignerSet(id, signer);
     }
 
+    // --------------------------------------------------------------- phones
+
+    /// @notice Owner opens a one-time invite. `inviteKey` is the address of a
+    ///         throwaway key whose secret travels to the phone in a QR code.
+    function invitePhone(uint64 id, address inviteKey, uint64 deadline) external onlyOwner(id) {
+        if (inviteKey == address(0) || deadline <= block.timestamp || deadline > block.timestamp + MAX_INVITE_WINDOW) {
+            revert BadParams();
+        }
+        if (mandates[id].revoked) revert MandateRevoked();
+        phoneInviteKey[id] = inviteKey;
+        phoneInviteDeadline[id] = deadline;
+        emit PhoneInvited(id, inviteKey, deadline);
+    }
+
+    /// @notice The phone accepts an invite from its own account. `sig` is the
+    ///         invite key's signature over `phoneInviteDigest(id, msg.sender)`,
+    ///         so only the account named in it can use it, once.
+    function acceptPhone(uint64 id, bytes calldata sig) external {
+        address key = phoneInviteKey[id];
+        if (key == address(0) || block.timestamp > phoneInviteDeadline[id]) revert BadInvite();
+        if (_recover(phoneInviteDigest(id, msg.sender), sig) != key) revert BadInvite();
+        delete phoneInviteKey[id];
+        delete phoneInviteDeadline[id];
+        _linkPhone(id, msg.sender);
+    }
+
+    /// @notice What the invite key signs (EIP-191 personal-sign of this hash).
+    function phoneInviteDigest(uint64 id, address phone) public view returns (bytes32) {
+        return keccak256(abi.encode("mandate/phone-invite/1", address(this), block.chainid, id, phone));
+    }
+
+    /// @notice Owner links a phone directly, when it already knows the address.
+    function linkPhone(uint64 id, address phone) external onlyOwner(id) {
+        if (phone == address(0)) revert BadParams();
+        _linkPhone(id, phone);
+    }
+
+    /// @notice Owner unlinks a phone. Any request it could have answered is cancelled.
+    function unlinkPhone(uint64 id, address phone) external onlyOwner(id) {
+        if (!isPhone[id][phone]) revert BadParams();
+        isPhone[id][phone] = false;
+        phoneCount[id] -= 1;
+        _cancelRequest(id);
+        emit PhoneUnlinked(id, phone);
+    }
+
+    function _linkPhone(uint64 id, address phone) internal {
+        Mandate storage m = mandates[id];
+        if (m.revoked) revert MandateRevoked();
+        if (phone == m.sessionKey) revert BadParams(); // the agent can never answer itself
+        if (isPhone[id][phone]) return;
+        if (phoneCount[id] >= MAX_PHONES) revert TooManyPhones();
+        isPhone[id][phone] = true;
+        phoneCount[id] += 1;
+        emit PhoneLinked(id, phone);
+    }
+
+    // ------------------------------------------------------ approval requests
+
+    /// @notice The agent asks for one payment in the approval band. The contract
+    ///         numbers the request and fixes its deadline; one at a time.
+    function requestApproval(uint64 id, address target, uint128 value, bytes calldata data, uint64 window)
+        external
+        onlySessionKey(id)
+        returns (uint64 number)
+    {
+        Mandate storage m = mandates[id];
+        _requireLive(m);
+        if (window == 0 || window > MAX_APPROVAL_WINDOW) revert BadParams();
+        if (value > m.approvalCapPerAction) revert ForbiddenBand();
+        if (!(allowlist[id][target] || m.approveUnknownTargets)) revert NotAllowlisted();
+        ApprovalRequest storage r = _requests[id];
+        if ((r.state == REQ_OPEN || r.state == REQ_APPROVED) && block.timestamp <= r.deadline) revert RequestStillOpen();
+        number = r.number + 1;
+        r.number = number;
+        r.target = target;
+        r.value = value;
+        r.dataHash = keccak256(data);
+        r.deadline = uint64(block.timestamp) + window;
+        r.state = REQ_OPEN;
+        emit ApprovalRequested(id, number, target, value, r.dataHash, r.deadline, requestHash(id));
+    }
+
+    /// @notice A phone or the owner approves the open request, before its deadline.
+    function approveRequest(uint64 id, uint64 number) external {
+        ApprovalRequest storage r = _answerable(id, number);
+        if (r.state != REQ_OPEN) revert NoSuchRequest();
+        r.state = REQ_APPROVED;
+        emit RequestApproved(id, number, msg.sender);
+    }
+
+    /// @notice A phone or the owner declines the request, open or approved but not yet paid.
+    function declineRequest(uint64 id, uint64 number) external {
+        ApprovalRequest storage r = _answerable(id, number);
+        r.state = REQ_DECLINED;
+        emit RequestDeclined(id, number, msg.sender);
+    }
+
+    /// @notice The agent pays an approved request. Same checks as the approval
+    ///         band, read again now, since the rules may have changed.
+    function executeApproved(uint64 id, bytes calldata data)
+        external
+        onlySessionKey(id)
+        nonReentrant
+        returns (bytes memory)
+    {
+        Mandate storage m = mandates[id];
+        ApprovalRequest storage r = _requests[id];
+        if (r.state != REQ_APPROVED) revert NoSuchRequest();
+        if (block.timestamp > r.deadline) revert ApprovalExpired();
+        if (keccak256(data) != r.dataHash) revert DataMismatch();
+        _requireLive(m);
+        _rollEpoch(m);
+        if (r.value > m.approvalCapPerAction) revert ForbiddenBand();
+        if (!(allowlist[id][r.target] || m.approveUnknownTargets)) revert NotAllowlisted();
+        if (m.spentThisEpoch + r.value > m.capPerEpoch) revert EpochCapExceeded();
+        r.state = REQ_PAID;
+        emit RequestPaid(id, r.number, requestHash(id));
+        return _spend(id, m, r.target, r.value, data);
+    }
+
+    /// @notice The current (or last) request, with an effective state: open or
+    ///         approved requests past their deadline read as REQ_EXPIRED.
+    function approvalRequestOf(uint64 id)
+        external
+        view
+        returns (uint64 number, address target, uint128 value, bytes32 dataHash, uint64 deadline, uint8 state, bytes32 hash)
+    {
+        ApprovalRequest storage r = _requests[id];
+        state = r.state;
+        if ((state == REQ_OPEN || state == REQ_APPROVED) && block.timestamp > r.deadline) state = REQ_EXPIRED;
+        return (r.number, r.target, r.value, r.dataHash, r.deadline, state, requestHash(id));
+    }
+
+    /// @notice Binds a request to this hub, chain, mandate and its exact terms.
+    function requestHash(uint64 id) public view returns (bytes32) {
+        ApprovalRequest storage r = _requests[id];
+        if (r.number == 0) return bytes32(0);
+        return keccak256(abi.encode(address(this), block.chainid, id, r.number, r.target, r.value, r.dataHash, r.deadline));
+    }
+
+    function _answerable(uint64 id, uint64 number) internal view returns (ApprovalRequest storage r) {
+        if (msg.sender != mandates[id].owner && !isPhone[id][msg.sender]) revert NotPhoneOrOwner();
+        r = _requests[id];
+        if (r.number == 0 || r.number != number) revert NoSuchRequest();
+        if (r.state != REQ_OPEN && r.state != REQ_APPROVED) revert NoSuchRequest();
+        if (block.timestamp > r.deadline) revert ApprovalExpired();
+    }
+
+    function _cancelRequest(uint64 id) internal {
+        ApprovalRequest storage r = _requests[id];
+        if (r.state == REQ_OPEN || r.state == REQ_APPROVED) {
+            r.state = REQ_CANCELLED;
+            emit RequestCancelled(id, r.number);
+        }
+    }
+
     // ------------------------------------------------------------ kill paths
 
     function pause(uint64 id) external {
         Mandate storage m = mandates[id];
-        if (msg.sender != m.owner && msg.sender != m.guardian) revert NotGuardianOrOwner();
+        if (msg.sender != m.owner && msg.sender != m.guardian && !isPhone[id][msg.sender]) revert NotGuardianOrOwner();
         if (m.revoked) revert MandateRevoked();
         m.paused = true;
         emit Paused(id, msg.sender);
@@ -367,9 +577,11 @@ contract MandateHub {
     ///         operator bond is NOT swept while disputes are open — otherwise an
     ///         at-fault operator could revoke to rescue their slashable stake
     ///         before `resolve` runs. Any unencumbered bond (no open disputes)
-    ///         is swept with the rest.
-    function revoke(uint64 id) external onlyOwner(id) nonReentrant {
+    ///         is swept with the rest. A linked phone may revoke too; the
+    ///         money still goes to the owner, never to the phone.
+    function revoke(uint64 id) external nonReentrant {
         Mandate storage m = mandates[id];
+        if (msg.sender != m.owner && !isPhone[id][msg.sender]) revert NotPhoneOrOwner();
         if (m.revoked) revert MandateRevoked();
         m.revoked = true;
         m.paused = true;
