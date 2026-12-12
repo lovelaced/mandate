@@ -5,10 +5,10 @@ import {
   type MandateView, type OwnerSession, type LinkedMandate,
 } from "../lib/owner/session";
 
+// "1.00 PAS", "0.004 PAS", "12,500.00 PAS": an approval must never round an amount away
 const pas = (planck: bigint) => {
-  const whole = planck / 10_000_000_000n;
-  const cents = (planck % 10_000_000_000n) / 100_000_000n;
-  return `${whole}.${cents.toString().padStart(2, "0")} PAS`;
+  const frac = (planck % 10_000_000_000n).toString().padStart(10, "0").replace(/0+$/, "").padEnd(2, "0");
+  return `${(planck / 10_000_000_000n).toLocaleString("en-US")}.${frac} PAS`;
 };
 // contract addresses read better in lower case; account addresses (SS58) are case-sensitive
 const short = (a: string) => {

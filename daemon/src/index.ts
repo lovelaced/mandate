@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { up } from "./up.js";
 import { createHubClient } from "./executor/hub.js";
 import { PRESETS, sentence, fmt } from "./cli/presets.js";
+import { parseAmount, formatAmount, toDecimal, parseDuration, formatDuration, AmountError } from "./cli/amount.js";
 import { RECIPES, renderRecipe, renderPreamble, PREAMBLE } from "./cli/playbook.js";
 import { buildManifest, type BrainKind } from "./cli/manifest.js";
 
@@ -28,13 +29,14 @@ USAGE
 COMMANDS
   create    Issue a mandate: build+sign the rulebook, createMandate on-chain
               mandated create --hub <H160> --session <H160> --preset dca \\
-                --brain local --model-id llama-3.3-70b --fund 30000000000000
+                --brain local --model-id llama-3.3-70b --fund 30
   up        Run the agent loop (watchdog → gate → execute → receipt)
+              mandated up --mandate 1 --target <addr> --value 0.5 --interval 1d
   rules     Set the leash. One word for the common cases:
               mandated rules preset dca --mandate 1 [--allow <addr>]...
               mandated rules set --mandate 1 --auto 0.5 --ask-under 20 --daily 25
               mandated rules list                 (see all presets, in plain words)
-  status    Is the mandate alive, and what may it do right now?
+  status    Is the mandate live, how much does it hold, and what may it spend now?
   pause     Stop the agent, reversibly (owner or a linked phone)
   unpause   Let a paused agent continue (owner only)
   revoke    Kill the agent permanently; funds sweep home (owner or a linked phone)
@@ -60,8 +62,10 @@ SHARED OPTIONS
                      (up: one object per event, one per line)
   --dev-seal         chopsticks-style manual block sealing (local testing)
 
-Amounts are plain decimals ("0.5" = half a unit). Every mutating command
-prints the sentence it just made true, and that sentence is what the contract enforces.
+Amounts are in PAS: 0.5 is half a PAS, and "0.5 PAS" works too. Scripts that
+count in planck can write 5000000000planck. Times take units: 30s, 15m, 2h, 1d.
+Every command that changes a mandate prints the sentence it just made true,
+and that sentence is what the contract enforces.
 For everything else on chain, use polkadot-cli:  dot --help`;
 
 const args = process.argv.slice(2);
@@ -87,10 +91,23 @@ function flagAll(name: string): string[] {
   });
   return out;
 }
-function toPlanck(dec: string): bigint {
-  if (!/^\d+(\.\d+)?$/.test(dec)) usage(`amount "${dec}" must be a non-negative decimal like 0.5 or 20`);
-  const [w, f = ""] = dec.split(".");
-  return BigInt(w || "0") * 10_000_000_000n + BigInt((f + "0000000000").slice(0, 10));
+/** An amount flag, in PAS, as planck. */
+function amountFlag(name: string, dflt?: string): bigint {
+  try {
+    return parseAmount(flag(name, dflt), name);
+  } catch (e) {
+    if (e instanceof AmountError) usage(e.message);
+    throw e;
+  }
+}
+/** A duration flag, in milliseconds; a bare number is read in `bare` units. */
+function durationFlag(name: string, dflt: string, bare: "ms" | "s"): number {
+  try {
+    return parseDuration(flag(name, dflt), name, bare);
+  } catch (e) {
+    if (e instanceof AmountError) usage(e.message);
+    throw e;
+  }
 }
 function emit(obj: Record<string, unknown>) {
   if (json) console.log(JSON.stringify(obj));
@@ -156,18 +173,20 @@ if (cmd === "create") {
     autoCapPerAction: p.autoPerAction,
     approvalCapPerAction: p.askUnder,
     approveUnknownTargets: false,
-    fund: BigInt(flag("fund", "0")),
+    fund: amountFlag("fund", "0"),
   });
   const allowed = flagAll("allow");
   for (const a of allowed) await hub.setAllowlist(id, a as Hex, true);
   hub.destroy();
 
-  emit({ ok: true, command: "create", mandate: String(id), txHash, session, manifestHash, manifestPath, allowed, preset: p.name, sentence: sentence(p) });
+  const funded = amountFlag("fund", "0");
+  emit({ ok: true, command: "create", mandate: String(id), txHash, session, manifestHash, manifestPath, allowed, preset: p.name, sentence: sentence(p), fund: toDecimal(funded), fundPlanck: String(funded) });
   say(`mandate #${id} created. Its rulebook is signed, and the contract holds its fingerprint (${manifestPath})`);
+  say(funded > 0n ? `  it holds ${formatAmount(funded)} for the agent to spend` : `  it holds nothing, so the agent has nothing to spend (--fund sets how much it starts with)`);
   say(`  session key ${session}`);
   if (allowed.length) say(`  allowed: ${allowed.join(", ")}`);
   say(`\n  ${sentence(p)}\n\nThat sentence is now enforced by the chain.`);
-  say(`\nNext:  mandated up --hub ${flag("hub")} --mandate ${id} --manifest ${manifestPath} --target <addr> --value <planck>`);
+  say(`\nNext:  mandated up --hub ${flag("hub")} --mandate ${id} --manifest ${manifestPath} --target <addr> --value <PAS per payment, like 0.5>`);
   process.exit(0);
 } else if (cmd === "up") {
   await up({
@@ -179,12 +198,12 @@ if (cmd === "create") {
     recordDir: flag("record", "./record"),
     walDir: flag("wal", "./private"),
     target: flag("target") as Hex,
-    valuePlanck: BigInt(flag("value", "4000000000")),
-    intervalMs: Number(flag("interval", "1500")),
+    valuePlanck: amountFlag("value", "0.4"),
+    intervalMs: durationFlag("interval", "1.5s", "ms"),
     maxActions: Number(flag("max-actions", "0")),
     devSeal: args.includes("--dev-seal"),
     json,
-    approvalWaitSecs: Number(flag("approval-wait", "600")),
+    approvalWaitSecs: Math.round(durationFlag("approval-wait", "10m", "s") / 1000),
   });
   process.exit(0);
 } else if (cmd === "rules") {
@@ -222,9 +241,9 @@ if (cmd === "create") {
   }
   if (sub === "set") {
     const id = BigInt(flag("mandate"));
-    const auto = toPlanck(flag("auto"));
-    const ask = toPlanck(flag("ask-under", flag("auto")));
-    const daily = toPlanck(flag("daily"));
+    const auto = amountFlag("auto");
+    const ask = amountFlag("ask-under", flag("auto"));
+    const daily = amountFlag("daily");
     const epochDays = Number(flag("epoch-days", "1"));
     if (!Number.isInteger(epochDays) || epochDays < 1) usage("--epoch-days must be a whole number ≥ 1");
     const epoch = BigInt(epochDays * 86_400);
@@ -236,9 +255,10 @@ if (cmd === "create") {
     }
     for (const a of flagAll("allow")) await hub.setAllowlist(id, a as Hex, true);
     hub.destroy();
-    const s = `Your agent can spend up to ${flag("auto")} per payment on its own.` +
-      (ask > auto ? ` From ${flag("auto")} to ${flag("ask-under")} it asks your phone first.` : ` It can never ask for more.`) +
-      ` It can never spend more than ${flag("daily")} per ${epochDays} day(s), no matter what.` +
+    const period = epochDays === 1 ? "a day" : epochDays === 7 ? "a week" : `${epochDays} days`;
+    const s = `Your agent can spend up to ${formatAmount(auto)} per payment on its own.` +
+      (ask > auto ? ` From ${formatAmount(auto)} to ${formatAmount(ask)} it asks your phone first.` : ` It can never pay more than that, and it can't ask to.`) +
+      ` It can never spend more than ${formatAmount(daily)} in ${period}, no matter what.` +
       ` The mandate expires in ${expiryDays} days.`;
     emit({ ok: true, command: "rules", mandate: String(id), sentence: s });
     say(`\n  ${s}\n\nThat sentence is now enforced by the chain.`);
@@ -252,9 +272,29 @@ if (cmd === "create") {
   const live = await hub.isLive(id);
   const probe = flag("target", "0x00000000000000000000000000000000000000AA") as Hex;
   const small = await hub.canExecute(id, probe, 1n).catch(() => null);
+  const st = await hub.standing(id);
   hub.destroy();
-  emit({ ok: true, command: "status", mandate: String(id), live, probeBand: small?.band ?? null });
-  say(live ? `mandate #${id} is live: the agent may act inside its rules` : `mandate #${id} isn't live (paused, revoked, or expired), so the agent stops at its next check`);
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  const left = st.capPerEpoch > st.spentThisEpoch ? st.capPerEpoch - st.spentThisEpoch : 0n;
+  const date = (sec: bigint) => new Date(Number(sec) * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const clock = (sec: bigint) => new Date(Number(sec) * 1000).toISOString().slice(11, 16) + " UTC";
+  const per = st.epochLen === 86_400n ? "per day" : st.epochLen === 604_800n ? "per week" : `per ${formatDuration(Number(st.epochLen) * 1000)}`;
+  emit({
+    ok: true, command: "status", mandate: String(id), live, paused: st.paused, revoked: st.revoked, probeBand: small?.band ?? null,
+    balance: toDecimal(st.balance), autoPerPayment: toDecimal(st.autoCapPerAction), askUpTo: toDecimal(st.approvalCapPerAction),
+    capPerPeriod: toDecimal(st.capPerEpoch), spentThisPeriod: toDecimal(st.spentThisEpoch), periodSeconds: String(st.epochLen),
+    periodEnds: String(st.epochEnds), expiry: String(st.expiry),
+    balancePlanck: String(st.balance), spentThisPeriodPlanck: String(st.spentThisEpoch),
+  });
+  if (!json) {
+    const why = st.revoked ? "revoked for good" : st.paused ? "paused. Undo it with `mandated unpause`" : now >= st.expiry ? `past its end date (${date(st.expiry)})` : "stopped because nobody checked in on time";
+    say(live ? `mandate #${id} is live: the agent may act inside its rules` : `mandate #${id} isn't live: ${why}. The agent stops at its next check.`);
+    say(`  holds        ${formatAmount(st.balance)}`);
+    say(`  on its own   up to ${formatAmount(st.autoCapPerAction)} per payment, to allowed addresses`);
+    say(st.approvalCapPerAction > st.autoCapPerAction ? `  asks you     from ${formatAmount(st.autoCapPerAction)} up to ${formatAmount(st.approvalCapPerAction)}` : `  asks you     never; anything bigger is refused`);
+    say(`  ${per.padEnd(12)} ${formatAmount(st.spentThisEpoch)} spent of ${formatAmount(st.capPerEpoch)}, ${formatAmount(left)} left until ${clock(st.epochEnds)}${st.epochEnds - now > 86_400n ? ` on ${date(st.epochEnds)}` : ""}`);
+    if (!st.revoked) say(`  ends         ${date(st.expiry)}`);
+  }
   process.exit(0);
 } else if (cmd === "pause" || cmd === "unpause" || cmd === "revoke" || cmd === "heartbeat") {
   const id = BigInt(flag("mandate"));
@@ -279,10 +319,10 @@ if (cmd === "create") {
   const hub = await ownerHub();
   const req = await hub.approvalRequestOf(id);
   const utc = (sec: bigint) => new Date(Number(sec) * 1000).toISOString().slice(11, 16) + " UTC";
-  const plain = `pay ${fmt(req.value)} PAS to ${req.target}${req.dataHash === "0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470" ? "" : " with a contract call"}`;
+  const plain = `pay ${formatAmount(req.value)} to ${req.target}${req.dataHash === "0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470" ? "" : " with a contract call"}`;
   if (cmd === "requests") {
     hub.destroy();
-    emit({ ok: true, command: "requests", mandate: String(id), number: String(req.number), state: req.state, target: req.target, valuePlanck: String(req.value), deadline: String(req.deadline), requestHash: req.hash });
+    emit({ ok: true, command: "requests", mandate: String(id), number: String(req.number), state: req.state, target: req.target, value: toDecimal(req.value), valuePlanck: String(req.value), deadline: String(req.deadline), requestHash: req.hash });
     if (req.number === 0n) say(`mandate #${id}: the agent has not asked for anything yet`);
     else if (req.state === "open") say(`mandate #${id}, request Nº ${req.number}: ${plain}. Waiting for an answer until ${utc(req.deadline)}.\n  mandated approve --mandate ${id}    or    mandated decline --mandate ${id}`);
     else say(`mandate #${id}, request Nº ${req.number} (${plain}): ${req.state}`);

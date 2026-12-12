@@ -19,6 +19,7 @@
  * backs off and retries. Only a decoded not-live result halts, and only a
  * decoded not-live result after an execute failure is recorded as a kill.
  */
+import { formatAmount } from "./cli/amount.js";
 import { existsSync, mkdirSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Keyring } from "@polkadot/keyring";
@@ -158,7 +159,7 @@ export async function up(o: UpOptions): Promise<void> {
   say(`record → ${o.recordDir}`);
   event("started", { session: pair.address, mandate: o.mandateId, hub: o.hub, ws: o.ws, record: o.recordDir });
 
-  const pas = (v: bigint) => `${v / 10_000_000_000n}.${((v % 10_000_000_000n) / 100_000_000n).toString().padStart(2, "0")} PAS`;
+  const pas = formatAmount;
 
   /** Build + anchor a checkpoint over receipts not yet checkpointed. The anchor
    *  goes through the session key directly (never execute()): it must work even

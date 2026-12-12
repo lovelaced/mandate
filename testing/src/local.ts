@@ -65,7 +65,7 @@ async function reachable(): Promise<boolean> {
 const CHAIN_LOG = new URL("../../ops/local-chain.log", import.meta.url).pathname;
 let chain: ChildProcess | null = null;
 if (await reachable()) {
-  log(`chain already up at ${WS} — reusing it`);
+  log(`chain already up at ${WS}, reusing it`);
 } else {
   log(`starting chopsticks fork of Paseo Asset Hub Next… (logs → ops/local-chain.log)`);
   const { openSync } = await import("node:fs");
@@ -80,11 +80,11 @@ if (await reachable()) {
     await new Promise((r) => setTimeout(r, 2000));
     if (exited !== null) {
       const tail = readFileSync(CHAIN_LOG, "utf8").split("\n").slice(-6).join("\n");
-      throw new Error(`chopsticks exited (code ${exited}) — is :8000 already in use?\n${tail}`);
+      throw new Error(`chopsticks exited (code ${exited}). Is port 8000 already in use?\n${tail}`);
     }
     if (await reachable()) { up = true; break; }
   }
-  if (!up) throw new Error(`chopsticks did not come up on :8000 within 120s — see ops/local-chain.log`);
+  if (!up) throw new Error(`chopsticks didn't come up on port 8000 within 120 seconds. See ops/local-chain.log`);
   log(`chain up at ${WS}`);
 }
 
@@ -165,12 +165,12 @@ await hubCall(alice, hub, "createMandate", [
   25n * U * RATIO, (U / 2n) * RATIO, 20n * U * RATIO, false, // 25 daily / 0.5 auto / 20 approval
 ], 30n * U); // a budget of 30
 await hubCall(alice, hub, "setAllowlist", [1n, SINK, true]);
-log(`mandate ${c.grn}#1${c.r} issued — budget 30 · 0.5 auto / 20 approval / 25 daily · allowlist ${SINK.slice(0, 10)}…`);
+log(`mandate ${c.grn}#1${c.r} issued: holds 30.00 PAS, pays up to 0.50 PAS on its own and up to 20.00 PAS with approval, 25.00 PAS a day at most, only to ${SINK.slice(0, 10)}…`);
 client.destroy();
 
 // ---- 3. env + cheat-sheet -----------------------------------------------
 const env = [
-  `# Mandate local testnet — source this: \`source ops/local.env\``,
+  `# Mandate local testnet. Load it with: \`source ops/local.env\``,
   `export MANDATE_WS=${WS}`,
   `export MANDATE_HUB=${hub}`,
   `export MANDATE_ESCROW=${escrow}`,
@@ -178,7 +178,7 @@ const env = [
   `export MANDATE_SINK=${SINK}`,
   `export MANDATE_OWNER_SURI=//Alice`,
   `export MANDATE_SESSION_SURI=//Bob`,
-  `export MANDATE_SESSION_H160=${bobH160}   # //Bob mapped — what \`mandated create --session\` wants`,
+  `export MANDATE_SESSION_H160=${bobH160}   # //Bob, mapped: what \`mandated create --session\` wants`,
   ``,
 ].join("\n");
 writeFileSync(ENV_PATH, env);
@@ -194,15 +194,15 @@ ${c.b}${c.grn}══ local testnet ready ══${c.r}
 ${c.b}Load the addresses into your shell:${c.r}
   ${c.yel}source ops/local.env${c.r}
 
-${c.b}Poke around — every command adds ${c.dim}--ws $MANDATE_WS --dev-seal${c.r}${c.b}:${c.r}
+${c.b}Poke around. Every command adds ${c.dim}--ws $MANDATE_WS --dev-seal${c.r}${c.b}:${c.r}
 
   ${c.dim}# see the rules in plain words${c.r}
   ${D} rules list
-  ${c.dim}# is the mandate alive, what may it do right now?${c.r}
+  ${c.dim}# is the mandate live, what does it hold, what may it spend?${c.r}
   ${D} status --hub $MANDATE_HUB --mandate 1 --ws $MANDATE_WS --dev-seal
-  ${c.dim}# run the agent — writes a live record the studio shows${c.r}
+  ${c.dim}# run the agent; it writes a live record the studio shows${c.r}
   ${D} up --hub $MANDATE_HUB --mandate 1 --ws $MANDATE_WS \\
-      --target $MANDATE_SINK --value 4000000000 --interval 1500 \\
+      --target $MANDATE_SINK --value 0.4 --interval 1.5s \\
       --manifest studio/public/record/manifest.json \\
       --record studio/public/record --wal /tmp/mandate-local-wal \\
       --max-actions 5 --dev-seal

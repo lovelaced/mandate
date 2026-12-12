@@ -80,7 +80,7 @@ mandated phone invite --mandate 1 --json    # prints a one-time code
 mandated phone accept --invite <code>       # //Charlie accepts it, standing in for a phone
 
 # terminal A: the agent asks to pay 3, above mandate #1's automatic cap of 0.5
-mandated up --mandate 1 --target $MANDATE_SINK --value 30000000000 \
+mandated up --mandate 1 --target $MANDATE_SINK --value 3 \
   --manifest studio/public/record/manifest.json \
   --record studio/public/record --wal /tmp/mandate-local-wal
 

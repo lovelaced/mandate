@@ -126,7 +126,7 @@ const daemon = spawn("node", [
   "--manifest", RECORD_DIR + "manifest.json",
   "--record", RECORD_DIR,
   "--wal", "/tmp/mandate-demo-wal",
-  "--target", SINK, "--value", "4000000000",
+  "--target", SINK, "--value", "0.4",
   "--interval", "1200", "--dev-seal",
 ], { stdio: ["ignore", "inherit", "inherit"] });
 

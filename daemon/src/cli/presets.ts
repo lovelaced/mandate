@@ -4,6 +4,7 @@
  * the sentence IS the contract (the chain enforces exactly these values).
  */
 
+import { formatAmount, toDecimal } from "./amount.js";
 export interface RulePreset {
   name: string;
   forWhat: string;
@@ -72,8 +73,9 @@ export const PRESETS: Record<string, RulePreset> = {
   },
 };
 
+/** A plain decimal for JSON ("0.50"); sentences use formatAmount ("0.50 PAS"). */
 export function fmt(v: bigint): string {
-  return `${v / U}.${((v % U) / (U / 100n)).toString().padStart(2, "0")}`;
+  return toDecimal(v);
 }
 
 /** The one sentence that is the contract. */
@@ -82,15 +84,15 @@ export function sentence(p: RulePreset): string {
   const period = epochDays === 1 ? "a day" : epochDays === 7 ? "a week" : `${epochDays} days`;
   const ask =
     p.askUnder > p.autoPerAction
-      ? `From ${fmt(p.autoPerAction)} to ${fmt(p.askUnder)} it asks your phone first.`
+      ? `From ${formatAmount(p.autoPerAction)} to ${formatAmount(p.askUnder)} it asks your phone first.`
       : `It can never pay more than that, and it can't ask to.`;
   const heartbeat =
     p.heartbeatSec > 0n
       ? ` If you don't check in for ${Number(p.heartbeatSec) / 86_400} days, it pauses itself.`
       : "";
   return (
-    `Your agent can spend up to ${fmt(p.autoPerAction)} per payment on its own. ${ask} ` +
-    `It can never spend more than ${fmt(p.dailyCap)} in ${period}, no matter what. ` +
+    `Your agent can spend up to ${formatAmount(p.autoPerAction)} per payment on its own. ${ask} ` +
+    `It can never spend more than ${formatAmount(p.dailyCap)} in ${period}, no matter what. ` +
     `The mandate expires in ${p.expiryDays} days.${heartbeat}`
   );
 }

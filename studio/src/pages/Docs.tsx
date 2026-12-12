@@ -76,12 +76,12 @@ export function DocsPage() {
             ask="Set up an agent that buys 1 PAS of DOT every day, never more than 10 a week, and stop it if I go quiet for two days."
             cmd={`dot account create session
 SESSION_H160=$(dot account inspect session --json | jq -r .h160)
-dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive session 20000000000 --from owner
+dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive session 20000000000 --from owner   # 2 PAS (dot counts in planck, 10^10 per PAS)
 dot paseo-asset-hub-next.tx.Revive.map_account --from session
 
 mandated create --hub $HUB --session $SESSION_H160 --preset dca \\
-  --allow <dot-venue> --fund 500000000000 --json
-mandated up --hub $HUB --mandate 7 --target <dot-venue> --value 10000000000 --interval 86400000`}
+  --allow <dot-venue> --fund 50 --json
+mandated up --hub $HUB --mandate 7 --target <dot-venue> --value 1 --interval 1d`}
             out={<>→ <b>mandate #7 is live.</b> The 10-a-week ceiling and the two-day dead-man's switch are enforced by the contract. The agent physically cannot exceed them, and every daily buy leaves a receipt anyone can verify.</>}
           />
           <Cast
@@ -133,7 +133,7 @@ SESSION_H160=$(dot account inspect session --json | jq -r .h160)`}</Cmd>
                 Get PAS from the <a href="https://faucet.polkadot.io" rel="noreferrer">faucet</a> (Paseo → Asset Hub Next),
                 give the session key a little gas, and map both keys into pallet-revive:
               </p>
-              <Cmd>{`dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive session 20000000000 --from owner
+              <Cmd>{`dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive session 20000000000 --from owner   # 2 PAS (dot counts in planck, 10^10 per PAS)
 dot paseo-asset-hub-next.tx.Revive.map_account --from owner
 dot paseo-asset-hub-next.tx.Revive.map_account --from session`}</Cmd>
             </div>
@@ -155,13 +155,13 @@ export MANDATE_OWNER_SURI="<owner mnemonic>"  # tells mandated who owns the mand
                 the exact sentence each one enforces.
               </p>
               <Cmd>{`mandated create --hub <HUB> --session $SESSION_H160 --preset dca \\
-  --brain anthropic --model-id claude-sonnet-5 --allow <venue> --fund 500000000000
+  --brain anthropic --model-id claude-sonnet-5 --allow <venue> --fund 50
 # → mandate #7 created. "…up to 1.00 per payment on its own… expires in 90 days." Enforced by the chain.`}</Cmd>
             </div>
             <div className="step">
               <div className="step-head"><span className="step-num" /><h3>Run it</h3></div>
               <p>The daemon loops: check it's live → ask the contract if this exact move is allowed → execute → write a signed, chained receipt. <code>--max-actions N</code> for a test run.</p>
-              <Cmd>{`mandated up --hub <HUB> --mandate 7 --target <venue> --value 10000000000 --interval 86400000`}</Cmd>
+              <Cmd>{`mandated up --hub <HUB> --mandate 7 --target <venue> --value 1 --interval 1d`}</Cmd>
             </div>
           </div>
           <p style={{ color: "var(--ink-3)", fontSize: "0.85rem" }}>
@@ -224,7 +224,7 @@ export MANDATE_OWNER_SURI="<owner mnemonic>"  # tells mandated who owns the mand
             the raw chain underneath. The second is how you check the first without trusting it.
           </p>
           <Cmd>{`# the kill switches (owner-signed); status needs no key, so anyone can check standing
-mandated status  --hub $HUB --mandate 7      # alive? what may it do right now?
+mandated status  --hub $HUB --mandate 7      # live? what it holds, its limits, spent so far
 mandated pause   --hub $HUB --mandate 7      # reversible, next block
 mandated revoke  --hub $HUB --mandate 7 --yes   # permanent; unspent funds sweep home
 
@@ -287,7 +287,7 @@ node watcher-cli/dist/index.js verify --file record/receipts.jsonl --manifest re
               </tr>
               <tr>
                 <td><code>mandated status --mandate &lt;id&gt;</code></td>
-                <td>Is it alive, and what may it do right now? It only reads, so no key is needed.</td>
+                <td>Is it live, how much does it hold, what are its limits, and how much has it spent this period? It only reads, so no key is needed.</td>
               </tr>
               <tr>
                 <td><code>mandated pause / unpause / heartbeat / revoke</code></td>

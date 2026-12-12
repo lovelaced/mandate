@@ -25,7 +25,7 @@ the local chain to practice the real setup flow:
 ```sh
 node daemon/dist/src/index.js create --hub $MANDATE_HUB --ws $MANDATE_WS --dev-seal \
     --session $MANDATE_SESSION_H160 --preset dca --brain local \
-    --allow $MANDATE_SINK --fund 20000000000000 --record /tmp/m2
+    --allow $MANDATE_SINK --fund 2000 --record /tmp/m2
 # → mandate #2 created. Its rulebook is signed, and the contract holds its fingerprint
 ```
 
@@ -36,12 +36,12 @@ Then poke around (each command talks to the local chain via
 # the rules in plain words
 node daemon/dist/src/index.js rules list
 
-# is the mandate alive, and what may it do right now?
+# is the mandate live, what does it hold, and what may it spend?
 node daemon/dist/src/index.js status --hub $MANDATE_HUB --mandate 1 --ws $MANDATE_WS --dev-seal
 
 # run the agent: sends real on-chain payments, writes a verifiable record
 node daemon/dist/src/index.js up --hub $MANDATE_HUB --mandate 1 --ws $MANDATE_WS \
-    --target $MANDATE_SINK --value 4000000000 --interval 1500 \
+    --target $MANDATE_SINK --value 0.4 --interval 1.5s \
     --manifest studio/public/record/manifest.json \
     --record studio/public/record --wal /tmp/mandate-local-wal \
     --max-actions 5 --dev-seal

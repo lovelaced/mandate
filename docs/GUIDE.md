@@ -75,7 +75,7 @@ handshake every account needs before it can sign contract calls):
 
 ```bash
 # a little gas so the session key can sign the agent's execute() calls
-dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive session 20000000000 --from owner
+dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive session 20000000000 --from owner   # 2 PAS (dot counts in planck, 10^10 per PAS)
 
 # map both keys into pallet-revive (safe to repeat; "already mapped" is fine)
 dot paseo-asset-hub-next.tx.Revive.map_account --from owner
@@ -125,7 +125,9 @@ export MANDATE_SESSION_SURI="<session mnemonic>"
 
 One command builds the agent's rulebook (its "constitution": model, system
 prompt, policy), signs it with the owner key, binds its hash on-chain, and funds
-the mandate's spendable pool:
+the mandate's spendable pool. `--preset` is the leash (see `mandated rules list`),
+`--allow` names an address it may pay (repeat it for more), and `--fund` is how
+much PAS the mandate starts with:
 
 ```bash
 HUB=0x…              # the deployed MandateHub (see spec/VERSIONS.md, or ops/local.env locally)
@@ -133,13 +135,14 @@ HUB=0x…              # the deployed MandateHub (see spec/VERSIONS.md, or ops/l
 mandated create \
   --hub $HUB \
   --session $SESSION_H160 \
-  --preset dca \                       # the leash; see `mandated rules list`
+  --preset dca \
   --brain anthropic --model-id claude-sonnet-5 \
-  --allow <venue-address> \            # who it may pay (repeatable)
-  --fund 500000000000 \                # 50 PAS into the mandate's spendable pool
+  --allow <venue-address> \
+  --fund 50 \
   --name my-dca-agent
 # → mandate #7 created. Its rulebook is signed, and the contract holds its fingerprint (record/manifest.json)
-#   "Your agent can spend up to 1.00 per payment on its own. …expires in 90 days."
+#   it holds 50.00 PAS for the agent to spend
+#   "Your agent can spend up to 1.00 PAS per payment on its own. …expires in 90 days."
 #   That sentence is now enforced by the chain.
 ```
 
@@ -159,9 +162,10 @@ mandated rules set --mandate 7 --auto 0.5 --ask-under 20 --daily 25
 ### 1.6 Run it
 
 ```bash
+# pay the venue 1 PAS, once a day
 mandated up --hub $HUB --mandate 7 \
-  --target <venue-address> --value 10000000000 \   # 1 PAS per buy
-  --interval 86400000                              # once a day (ms)
+  --target <venue-address> --value 1 \
+  --interval 1d
 ```
 
 The daemon loops: check the mandate is still live → ask the contract whether
@@ -183,15 +187,15 @@ live command strings; here's the reasoning behind each.
 Buys a fixed small amount on a schedule and *cannot* do otherwise: no bigger
 buy, no different payee.
 ```bash
-mandated create --hub $HUB --session $SESSION_H160 --preset dca --allow <venue> --fund 500000000000
-mandated up     --hub $HUB --mandate <id> --target <venue> --value 10000000000 --interval 86400000
+mandated create --hub $HUB --session $SESSION_H160 --preset dca --allow <venue> --fund 50
+mandated up     --hub $HUB --mandate <id> --target <venue> --value 1 --interval 1d
 ```
 
 ### Weekly allowance / payroll
 Same person, same amount, every week, and each payment leaves a receipt both sides keep.
 ```bash
-mandated create --hub $HUB --session $SESSION_H160 --preset bill-pay --allow <recipient> --fund 1000000000000
-mandated up     --hub $HUB --mandate <id> --target <recipient> --value 200000000000 --interval 604800000
+mandated create --hub $HUB --session $SESSION_H160 --preset bill-pay --allow <recipient> --fund 100
+mandated up     --hub $HUB --mandate <id> --target <recipient> --value 20 --interval 7d
 ```
 
 ### Bill-pay with approvals
@@ -201,7 +205,7 @@ Mandate inside the Polkadot app (a nightly build for Android, for now), or with
 `mandated approve` and `mandated decline` from the owner's computer. An approval
 covers one numbered request, so it can't be reused for a different amount.
 ```bash
-mandated create --hub $HUB --session $SESSION_H160 --preset bill-pay --allow <biller1> --allow <biller2> --fund 1000000000000
+mandated create --hub $HUB --session $SESSION_H160 --preset bill-pay --allow <biller1> --allow <biller2> --fund 100
 ```
 
 ### Task worker (earns money)
@@ -209,7 +213,7 @@ Claims jobs whose pay is held in escrow, does the work, and gets paid against a
 specific receipt, so the payment stays checkable against the work. `TaskEscrow` is deployed
 alongside the hub. (Escrow claim/submit lands with the commerce milestone.)
 ```bash
-mandated create --hub $HUB --session $SESSION_H160 --preset task-worker --fund 100000000000
+mandated create --hub $HUB --session $SESSION_H160 --preset task-worker --fund 10
 ```
 
 ### Notary (planned)
@@ -236,7 +240,7 @@ without trusting it.
 
 ### The kill switches (`mandated`, owner-signed)
 ```bash
-mandated status    --hub $HUB --mandate 7    # alive? what may it do right now?
+mandated status    --hub $HUB --mandate 7    # live? what it holds, its limits, spent so far
 mandated pause     --hub $HUB --mandate 7    # reversible, effective next block
 mandated unpause   --hub $HUB --mandate 7
 mandated heartbeat --hub $HUB --mandate 7    # prove you're alive; feeds the dead-man's switch
@@ -254,7 +258,7 @@ dot inspect paseo-asset-hub-next.Revive
 dot paseo-asset-hub-next.events.Revive
 
 # fee/weight of any call before you sign it
-dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive <addr> 10000000000 --from owner --dry-run
+dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive <addr> 10000000000 --from owner --dry-run   # 1 PAS, in planck
 ```
 
 ### Verify the record (`watcher`, trust nothing)
@@ -288,7 +292,7 @@ issuing a second mandate against the local chain:
 
 ```bash
 mandated create --hub $MANDATE_HUB --ws $MANDATE_WS --dev-seal \
-  --session $MANDATE_SESSION_H160 --preset dca --allow $MANDATE_SINK --fund 20000000000000
+  --session $MANDATE_SESSION_H160 --preset dca --allow $MANDATE_SINK --fund 2000
 ```
 
 Full local walkthrough: [`docs/LOCAL.md`](LOCAL.md).

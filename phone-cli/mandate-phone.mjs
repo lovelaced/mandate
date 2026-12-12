@@ -65,7 +65,11 @@ const ABI = [
 ];
 const STATES = ["none", "open", "approved", "declined", "paid", "cancelled", "expired"];
 const EMPTY = "0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470";
-const pas = (planck) => `${planck / 10_000_000_000n}.${((planck % 10_000_000_000n) / 100_000_000n).toString().padStart(2, "0")} PAS`;
+// planck → "1.00 PAS", "0.004 PAS", "12,500.00 PAS"; never rounds a value away
+const pas = (planck) => {
+  const frac = (planck % 10_000_000_000n).toString().padStart(10, "0").replace(/0+$/, "").padEnd(2, "0");
+  return `${(planck / 10_000_000_000n).toLocaleString("en-US")}.${frac} PAS`;
+};
 const clock = (sec) => new Date(Number(sec) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 if (!cmd || cmd === "help" || cmd === "--help") {

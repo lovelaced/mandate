@@ -41,12 +41,12 @@ mandate-specific step. Full walkthrough: docs/GUIDE.md.
     dot chain add paseo-asset-hub-next --rpc wss://paseo-asset-hub-next-rpc.polkadot.io
     dot account create owner && dot account create session
     SESSION_H160=$(dot account inspect session --json | jq -r .h160)   # mandate binds this
-    dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive session 20000000000 --from owner
+    dot paseo-asset-hub-next.tx.Balances.transfer_keep_alive session 20000000000 --from owner   # 2 PAS (dot counts in planck, 10^10 per PAS)
     dot paseo-asset-hub-next.tx.Revive.map_account --from session
 
     # 2. issue the mandate (builds+signs the rulebook, createMandate on-chain, funds it)
     mandated create --hub <H160> --session $SESSION_H160 --preset dca \
-      --brain anthropic --model-id claude-sonnet-5 --allow <addr> --fund <planck> [--json]
+      --brain anthropic --model-id claude-sonnet-5 --allow <addr> --fund <PAS> [--json]
     # → {"ok":true,"command":"create","mandate":"<id>","txHash","manifestHash","manifestPath",...}
 
 --brain is anthropic | openai | local. Locally, add --ws <ep> --dev-seal and
@@ -66,7 +66,7 @@ the one sentence it enforces on-chain. Amounts are plain decimals.
 
 ## Run an agent
 
-    mandated up --mandate <id> --target <addr> --value <planck>
+    mandated up --mandate <id> --target <addr> --value <PAS>
 
 No AI model is connected yet: `mandated up` repeats one fixed payment, and
 --brain / --model-id only label the rulebook. Once models are connected, their

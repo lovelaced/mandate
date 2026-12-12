@@ -116,6 +116,21 @@ export const HUB_ABI = [
   { type: "function", name: "phoneCount", inputs: [{ name: "id", type: "uint64" }], outputs: [{ type: "uint8" }], stateMutability: "view" },
   {
     type: "function",
+    name: "mandates",
+    inputs: [{ name: "id", type: "uint64" }],
+    outputs: [
+      { name: "owner", type: "address" }, { name: "guardian", type: "address" }, { name: "sessionKey", type: "address" },
+      { name: "manifestHash", type: "bytes32" }, { name: "manifestCid", type: "string" }, { name: "expiry", type: "uint64" },
+      { name: "heartbeatEvery", type: "uint64" }, { name: "lastHeartbeat", type: "uint64" }, { name: "epochLen", type: "uint64" },
+      { name: "capPerEpoch", type: "uint128" }, { name: "autoCapPerAction", type: "uint128" }, { name: "approvalCapPerAction", type: "uint128" },
+      { name: "approveUnknownTargets", type: "bool" }, { name: "spentThisEpoch", type: "uint128" }, { name: "epochStart", type: "uint64" },
+      { name: "paused", type: "bool" }, { name: "revoked", type: "bool" }, { name: "operatorBond", type: "uint128" },
+    ],
+    stateMutability: "view",
+  },
+  { type: "function", name: "balanceOf", inputs: [{ name: "id", type: "uint64" }], outputs: [{ type: "uint256" }], stateMutability: "view" },
+  {
+    type: "function",
     name: "checkpoint",
     inputs: [{ name: "id", type: "uint64" }, { name: "root", type: "bytes32" }, { name: "fromSeq", type: "uint64" }, { name: "toSeq", type: "uint64" }],
     outputs: [],
@@ -159,6 +174,23 @@ export interface CreateMandateArgs {
   fund: bigint;
 }
 
+export interface Standing {
+  owner: Hex;
+  balance: bigint;
+  autoCapPerAction: bigint;
+  approvalCapPerAction: bigint;
+  capPerEpoch: bigint;
+  /** spent in the current period; 0 once the period has rolled over */
+  spentThisEpoch: bigint;
+  epochLen: bigint;
+  epochEnds: bigint;
+  expiry: bigint;
+  heartbeatEvery: bigint;
+  lastHeartbeat: bigint;
+  paused: boolean;
+  revoked: boolean;
+}
+
 export interface HubClient {
   canExecute(id: bigint, target: Hex, value: bigint): Promise<{ band: Band; reason: string }>;
   isLive(id: bigint): Promise<boolean>;
@@ -195,6 +227,8 @@ export interface HubClient {
   phoneInviteDigest(id: bigint, phone: Hex): Promise<Hex>;
   isPhone(id: bigint, phone: Hex): Promise<boolean>;
   phoneCount(id: bigint): Promise<number>;
+  /** where a mandate stands: its money and limits in planck, times in unix seconds */
+  standing(id: bigint): Promise<Standing>;
   /** the contract address (H160) of this client's signer */
   myAddress(): Promise<Hex>;
   destroy(): void;
@@ -365,6 +399,29 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
     phoneInviteDigest: async (id, phone) => (await dryRun("phoneInviteDigest", [id, phone])) as Hex,
     isPhone: async (id, phone) => (await dryRun("isPhone", [id, phone])) as boolean,
     phoneCount: async (id) => Number(await dryRun("phoneCount", [id])),
+    async standing(id) {
+      const m = (await dryRun("mandates", [id])) as readonly unknown[];
+      const balance = (await dryRun("balanceOf", [id])) as bigint;
+      const now = BigInt(Math.floor(Date.now() / 1000));
+      const epochLen = m[8] as bigint;
+      const epochStart = m[14] as bigint;
+      const rolled = epochLen > 0n && now >= epochStart + epochLen;
+      return {
+        owner: (m[0] as string).toLowerCase() as Hex,
+        balance: await fromContract(balance),
+        autoCapPerAction: await fromContract(m[10] as bigint),
+        approvalCapPerAction: await fromContract(m[11] as bigint),
+        capPerEpoch: await fromContract(m[9] as bigint),
+        spentThisEpoch: rolled ? 0n : await fromContract(m[13] as bigint),
+        epochLen,
+        epochEnds: rolled ? now + epochLen : epochStart + epochLen,
+        expiry: m[5] as bigint,
+        heartbeatEvery: m[6] as bigint,
+        lastHeartbeat: m[7] as bigint,
+        paused: m[15] as boolean,
+        revoked: m[16] as boolean,
+      };
+    },
     async myAddress() {
       try {
         const a = await api.apis.ReviveApi.address(origin);
