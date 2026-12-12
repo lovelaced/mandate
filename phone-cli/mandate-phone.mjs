@@ -157,8 +157,13 @@ try {
       const [number, target, value, dataHash, deadline, state] = await read("approvalRequestOf", [id]);
       if (STATES[state] === "open" && number !== asked) {
         asked = number;
-        const words = `pay ${pas(await toPlanck(value))} to ${target}${dataHash === EMPTY ? "" : " with a contract call"}`;
-        const a = (await rl.question(`\nYour agent wants to ${words}.\nRequest Nº ${number}, answer by ${clock(deadline)}. Approve? [y = approve, n = decline, Enter = leave it] `)).trim().toLowerCase();
+        const words = `pay ${pas(await toPlanck(value))} to ${target.toLowerCase()}${dataHash === EMPTY ? "" : " with a contract call"}`;
+        let a;
+        try {
+          a = (await rl.question(`\nYour agent wants to ${words}.\nRequest Nº ${number}, answer by ${clock(deadline)}. Approve? [y = approve, n = decline, Enter = leave it] `)).trim().toLowerCase();
+        } catch {
+          throw new Error("there's no keyboard to answer from (input was closed). Run `mandate-phone approvals` in a terminal.");
+        }
         try {
           if (a === "y") { await send("approveRequest", [id, number], `sign to approve request Nº ${number}`); console.log("Approved. The agent pays it on its next check."); }
           else if (a === "n") { await send("declineRequest", [id, number], `sign to decline request Nº ${number}`); console.log("Declined. Nothing is paid."); }

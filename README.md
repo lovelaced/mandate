@@ -2,7 +2,7 @@
 
 Mandate puts an AI agent's spending limits in a smart contract on Polkadot, instead of in a prompt it might ignore. The agent's budget stays in the contract, which pays only the addresses you listed, only up to the caps you set, and only until you stop it. Everything the agent does or declines goes into a signed record that anyone can check.
 
-**This is an early prototype.** It runs end to end on a local copy of Paseo Asset Hub Next, a Polkadot test network that runs contracts. Nothing is deployed on a public network, no AI model is connected yet (the agent is a script that repeats one fixed payment), the contracts are unaudited, and the code has no license. Details: [what works and what doesn't yet](#what-works-and-what-doesnt-yet).
+**This is an early prototype.** It runs end to end on Paseo Asset Hub Next, a Polkadot test network that runs contracts, and on a local copy of it. Nothing runs with real money, no AI model is connected yet (the agent is a script that repeats one fixed payment), the contracts are unaudited, and the code has no license. Details: [what works and what doesn't yet](#what-works-and-what-doesnt-yet).
 
 - **Set limits the agent can't change.** A cap per payment, a cap per day or week, an expiry date, and a list of allowed addresses live in the contract, which checks them before any payment moves.
 - **Approve the bigger payments yourself.** A payment above the automatic cap waits for your answer, from Mandate inside the Polkadot app on your phone or from your computer, and goes ahead only if you approve it.
@@ -89,7 +89,11 @@ mandated requests --mandate 1
 mandated approve --mandate 1 --suri //Charlie   # or: mandated decline …
 ```
 
-With a real phone, on the public test network: `mandated phone invite` prints a QR code. Scan it with your phone's camera, Mandate opens inside the Polkadot app, and one tap links the phone. From then on, Mandate on your phone shows the agent's request in plain words, such as "Your agent wants to pay 3.00 PAS to 0x0000…00AA", with Approve and Decline, and buttons to pause or revoke the agent. The phone can't change the limits, unpause the agent, or link another phone; those stay with the owner key. If you'd rather answer at a keyboard, [`phone-cli/`](phone-cli/mandate-phone.mjs) pairs a computer with your phone and has the phone sign each answer.
+With a real phone, on the test network itself: `mandated phone invite` prints a QR code. Scan it with your phone's camera, Mandate opens inside the Polkadot app, and one tap links the phone. From then on, Mandate on your phone shows the agent's request in plain words, with Approve and Decline, and buttons to pause or revoke the agent. The phone can't change the limits, unpause the agent, or link another phone; those stay with the owner key. If you'd rather answer at a keyboard, [`phone-cli/`](phone-cli/mandate-phone.mjs) pairs a computer with your phone and has the phone sign each answer.
+
+<a href="assets/video/phone-approvals.mp4"><img src="assets/screenshots/phone-approval.png" alt="Left, the Mandate screen inside the Polkadot app on a phone: mandate #4 is running, and the agent wants to pay 1.00 PAS to 0x3b69…8c45, with Approve and Decline buttons above Pause the agent and Revoke for good. Right, the agent's terminal, whose last line asks the owner to approve that payment." width="820"></a>
+
+A real run on Paseo Asset Hub Next: the agent asks to pay 1 PAS three times, and the phone approves the first (the agent pays), declines the second, and pauses the agent during the third (the agent stops). [Watch the 85-second video](assets/video/phone-approvals.mp4); waits for new blocks are sped up and marked on screen. The contract there is at `0xd997cf28c337d5fe88cd73c0ad5af3b2632012d3`, and the phone screens are published as the mini app `mandateapp.paseo`. Test PAS for it has to be on Asset Hub Next (parachain 1500); the public faucet sends to the regular Paseo Asset Hub by default.
 
 ## How the limits are enforced
 
@@ -154,7 +158,7 @@ Working today on the local copy of the network: creating and funding a mandate, 
 
 Not there yet:
 
-- The contracts aren't deployed on any public network, so the guide's public steps start with deploying them yourself.
+- The contracts run on the Paseo test network only, at the address above, and nothing has been deployed where money is real.
 - No AI model is involved. `mandated up` repeats one fixed payment, the `--brain` and `--model-id` options only label the rulebook, and nothing reads a model API key.
 - Approving from your phone needs a nightly build of the Polkadot app for Android. The store app can't open Mandate or pair with a computer yet, and the iPhone app hasn't been tried.
 - The Polkadot app doesn't notify you about a request. You see it while Mandate is open on your phone, or with `mandated requests`.

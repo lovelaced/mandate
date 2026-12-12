@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "ws": "wss://paseo-asset-hub-next-rpc.polkadot.io",
+  "runtime": "next-asset-hub-paseo 3006000",
+  "deployer": "5EJ5ciJsEQz4c66jVgNxrSCYdGprd5CoSbBMkqHHPd2BNR6T",
+  "deployerH160": "0xc0689c9750fe5243ea31b154ae11f703973a5493",
+  "hub": "0xd997cf28c337d5fe88cd73c0ad5af3b2632012d3",
+  "escrow": "0x3c5671ec4bc0b57e951221461b8fbd6692a4a39e",
+  "arbiter": "0xc0689c9750fe5243ea31b154ae11f703973a5493"
+}

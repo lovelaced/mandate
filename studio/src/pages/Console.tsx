@@ -189,7 +189,7 @@ function MandateCard({ session, m, onForget }: { session: OwnerSession; m: Linke
 
       {!view.revoked && (
         <div className="owner-stops">
-          <button className="btn ghost" disabled={!!busy || !view.live || !view.linked} onClick={() => act("Pause", "pause", [id], "Paused. Your agent stops before its next payment. Restart it from your computer when you're ready.")}>
+          <button className="btn ghost" disabled={!!busy || !view.live || !view.linked} onClick={() => act("Pause", "pause", [id], "Done. Your agent stops before its next payment.")}>
             {busy === "Pause" ? "Pausing…" : "Pause the agent"}
           </button>
           {!confirmRevoke ? (
