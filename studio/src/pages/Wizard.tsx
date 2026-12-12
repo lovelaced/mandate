@@ -44,7 +44,7 @@ export function WizardPage() {
     <div className="container page formsheet">
       <h1>Set up your agent</h1>
       <p className="lede">
-        Fifteen minutes from a fresh browser to a working AI agent that anyone can check up on.
+        The steps this page will walk you through, once it opens. Today the same steps run from the command line, and the agent repeats one fixed payment until an AI model is connected.
         Seven short sections, two signatures, nothing hidden deeper than one click.
       </p>
       {STEPS.map((s, i) => (

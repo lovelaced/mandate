@@ -212,14 +212,10 @@ alongside the hub. (Escrow claim/submit lands with the commerce milestone.)
 mandated create --hub $HUB --session $SESSION_H160 --preset task-worker --fund 100000000000
 ```
 
-### Notary
-Files a fingerprint of any document into the receipt chain: proof it existed,
-unchanged, at that moment, which anyone you send it to can verify. No crypto
-knowledge required of the recipient.
-```bash
-mandated create --hub $HUB --session $SESSION_H160 --preset pocket-money
-mandated note   --mandate <id> --file ./contract.pdf
-```
+### Notary (planned)
+Would file a fingerprint of any document into the receipt chain: proof it
+existed, unchanged, at that moment, which anyone you send it to can verify.
+There is no `mandated note` command yet, so this recipe can't run today.
 
 ### Status page / dead-man's switch
 Checks in on a schedule; its public page reads alive/quiet at a glance. If the
