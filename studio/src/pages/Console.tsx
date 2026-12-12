@@ -161,7 +161,7 @@ function MandateCard({ session, m, onForget }: { session: OwnerSession; m: Linke
         <p className="callout">This phone is no longer linked to mandate #{m.id}, so it can't answer for it. <button className="linkish" onClick={onForget}>Remove it from this list</button></p>
       )}
 
-      {r.state === "open" && (
+      {r.state === "open" && view.live && (
         <div className="owner-request">
           <p className="owner-ask">
             Your agent wants to pay <b>{pas(r.value)}</b> to <code>{short(r.target)}</code>
@@ -178,7 +178,7 @@ function MandateCard({ session, m, onForget }: { session: OwnerSession; m: Linke
           </div>
         </div>
       )}
-      {r.state === "approved" && (
+      {r.state === "approved" && view.live && (
         <p className="owner-meta">You approved request Nº {String(r.number)}: {pas(r.value)} to <code>{short(r.target)}</code>. Your agent pays it by {clock(r.payBy)}.</p>
       )}
       {r.state !== "open" && r.state !== "approved" && view.live && (
@@ -205,6 +205,7 @@ function MandateCard({ session, m, onForget }: { session: OwnerSession; m: Linke
           )}
         </div>
       )}
+      {busy && <p className="owner-quiet" role="status">Sending your answer to the network. This usually takes under a minute.</p>}
       {note && <p className="owner-note" role="status">{note}</p>}
     </section>
   );
