@@ -60,9 +60,9 @@ export function LinkPage({ env, query }: { env: HostEnvironment; query: URLSearc
       <ul className="owner-list">
         <li>approve or decline a payment your agent asks for</li>
         <li>pause the agent</li>
-        <li>revoke it for good, which sends the money left in it back to the owner</li>
+        <li>revoke it for good, which sends the money left in it back to the account that funded it</li>
       </ul>
-      <p>It can't change the rules, unpause the agent, or link another phone. Those stay with the owner's computer.</p>
+      <p>It can't change the rules, restart a paused agent, or link another phone. Those stay with the computer that holds your owner key.</p>
       {state === "done" ? (
         <p className="owner-note" role="status">
           Linked. <a href="#/console">Go to your agents</a>
@@ -75,7 +75,7 @@ export function LinkPage({ env, query }: { env: HostEnvironment; query: URLSearc
         </div>
       )}
       {problem && <p className="callout">{problem}</p>}
-      <p className="owner-quiet">The code in this link works once and expires within a day. If someone else used it first, ask the owner for a new one.</p>
+      <p className="owner-quiet">This link works once and expires within a day. If it's already been used, make a new one with <code>mandated phone invite</code>.</p>
     </div>
   );
 }

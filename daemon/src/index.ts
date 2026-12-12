@@ -20,7 +20,7 @@ import { PRESETS, sentence, fmt } from "./cli/presets.js";
 import { RECIPES, renderRecipe, renderPreamble, PREAMBLE } from "./cli/playbook.js";
 import { buildManifest, type BrainKind } from "./cli/manifest.js";
 
-const HELP = `mandated — run an AI agent on a leash it cannot break
+const HELP = `mandated: run an AI agent on a leash it can't break
 
 USAGE
   mandated <command> [options]
@@ -61,7 +61,7 @@ SHARED OPTIONS
   --dev-seal         chopsticks-style manual block sealing (local testing)
 
 Amounts are plain decimals ("0.5" = half a unit). Every mutating command
-prints the sentence it just made true — the sentence is the contract.
+prints the sentence it just made true, and that sentence is what the contract enforces.
 For everything else on chain, use polkadot-cli:  dot --help`;
 
 const args = process.argv.slice(2);
@@ -118,11 +118,11 @@ if (cmd === "create") {
   const ownerPubkey = ("0x" + Buffer.from(owner.publicKey).toString("hex")) as Hex;
   const presetName = flag("preset");
   const p = PRESETS[presetName];
-  if (!p) usage(`unknown preset "${presetName}" — try: ${Object.keys(PRESETS).join(", ")}`);
+  if (!p) usage(`unknown preset "${presetName}". Try one of: ${Object.keys(PRESETS).join(", ")}`);
   const brain = flag("brain", "local") as BrainKind;
   if (!["anthropic", "openai", "local"].includes(brain)) usage(`--brain must be anthropic | openai | local`);
   const session = flag("session") as Hex;
-  if (!/^0x[0-9a-fA-F]{40}$/.test(session)) usage(`--session must be the session key's H160 (0x + 40 hex) — get it from: dot account inspect <session> --json`);
+  if (!/^0x[0-9a-fA-F]{40}$/.test(session)) usage(`--session must be the session key's contract address (0x and 40 hex digits). Get it with: dot account inspect <session> --json`);
   const recordDir = flag("record", "./record");
 
   // 1. build + sign the rulebook, write it locally
@@ -163,7 +163,7 @@ if (cmd === "create") {
   hub.destroy();
 
   emit({ ok: true, command: "create", mandate: String(id), txHash, session, manifestHash, manifestPath, allowed, preset: p.name, sentence: sentence(p) });
-  say(`mandate #${id} created — rulebook signed and bound on-chain (${manifestPath})`);
+  say(`mandate #${id} created. Its rulebook is signed, and the contract holds its fingerprint (${manifestPath})`);
   say(`  session key ${session}`);
   if (allowed.length) say(`  allowed: ${allowed.join(", ")}`);
   say(`\n  ${sentence(p)}\n\nThat sentence is now enforced by the chain.`);
@@ -193,7 +193,7 @@ if (cmd === "create") {
     emit({ ok: true, presets: Object.values(PRESETS).map((p) => ({ ...p, autoPerAction: fmt(p.autoPerAction), askUnder: fmt(p.askUnder), dailyCap: fmt(p.dailyCap), epochLenSec: Number(p.epochLenSec), heartbeatSec: Number(p.heartbeatSec), sentence: sentence(p) })) });
     if (!json)
       for (const p of Object.values(PRESETS)) {
-        console.log(`${p.name} — ${p.forWhat}`);
+        console.log(`${p.name}: ${p.forWhat}`);
         console.log(`  ${sentence(p)}\n`);
       }
     process.exit(0);
@@ -201,7 +201,7 @@ if (cmd === "create") {
   if (sub === "preset") {
     const p = PRESETS[args[2]];
     if (!p) {
-      console.error(`mandated: unknown preset "${args[2]}" — try: ${Object.keys(PRESETS).join(", ")}`);
+      console.error(`mandated: unknown preset "${args[2]}". Try one of: ${Object.keys(PRESETS).join(", ")}`);
       process.exit(2);
     }
     const id = BigInt(flag("mandate"));
@@ -254,7 +254,7 @@ if (cmd === "create") {
   const small = await hub.canExecute(id, probe, 1n).catch(() => null);
   hub.destroy();
   emit({ ok: true, command: "status", mandate: String(id), live, probeBand: small?.band ?? null });
-  say(live ? `mandate #${id} is alive — the agent may act inside its rules` : `mandate #${id} is NOT live (paused, revoked, or expired) — the agent halts on its next tick`);
+  say(live ? `mandate #${id} is live: the agent may act inside its rules` : `mandate #${id} isn't live (paused, revoked, or expired), so the agent stops at its next check`);
   process.exit(0);
 } else if (cmd === "pause" || cmd === "unpause" || cmd === "revoke" || cmd === "heartbeat") {
   const id = BigInt(flag("mandate"));
@@ -267,10 +267,10 @@ if (cmd === "create") {
   hub.destroy();
   emit({ ok: true, command: cmd, mandate: String(id), txHash });
   const words: Record<string, string> = {
-    pause: "paused — reversible with `mandated unpause`",
-    unpause: "unpaused — the agent may continue",
-    revoke: "REVOKED — permanent; remaining funds swept back to you; the agent halts on its next tick",
-    heartbeat: "heartbeat recorded — the dead-man's switch is reset",
+    pause: "paused. Undo it with `mandated unpause`",
+    unpause: "unpaused. The agent may continue",
+    revoke: "revoked for good. The money left in it went back to you, and the agent stops at its next check",
+    heartbeat: "check-in recorded. The dead-man's switch starts counting again",
   };
   say(`mandate #${id}: ${words[cmd]}`);
   process.exit(0);
@@ -357,7 +357,7 @@ if (cmd === "create") {
 } else if (cmd === "playbook") {
   const pick = args[1] && !args[1].startsWith("--") ? RECIPES.filter((r) => r.id === args[1]) : RECIPES;
   if (pick.length === 0) {
-    console.error(`mandated: unknown recipe — try: ${RECIPES.map((r) => r.id).join(", ")}`);
+    console.error(`mandated: unknown recipe. Try one of: ${RECIPES.map((r) => r.id).join(", ")}`);
     process.exit(2);
   }
   emit({ ok: true, command: "playbook", preamble: PREAMBLE, recipes: pick });

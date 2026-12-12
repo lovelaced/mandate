@@ -42,7 +42,7 @@ mandated status --mandate 1
 ```
 
 ```
-mandate #1 is alive — the agent may act inside its rules
+mandate #1 is live: the agent may act inside its rules
 ```
 
 The two functions are shorthand for this page: `mandated` is the command line for the agent and its owner, with the three options every local command needs, and `watcher` is the record checker.

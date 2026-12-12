@@ -135,7 +135,7 @@ mandated create \
   --allow <venue-address> \            # who it may pay (repeatable)
   --fund 500000000000 \                # 50 PAS into the mandate's spendable pool
   --name my-dca-agent
-# → mandate #7 created — rulebook signed and bound on-chain (record/manifest.json)
+# → mandate #7 created. Its rulebook is signed, and the contract holds its fingerprint (record/manifest.json)
 #   "Your agent can spend up to 1.00 per payment on its own. …expires in 90 days."
 #   That sentence is now enforced by the chain.
 ```

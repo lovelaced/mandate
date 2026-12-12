@@ -22,7 +22,7 @@ const U = 10_000_000_000n; // 1.00 in planck
 export const PRESETS: Record<string, RulePreset> = {
   "pocket-money": {
     name: "pocket-money",
-    forWhat: "small errands: tips, fees, micro-purchases — never interrupts you",
+    forWhat: "small errands like tips, fees and tiny purchases; it asks before anything bigger",
     autoPerAction: U / 2n, // 0.50
     askUnder: 5n * U,
     dailyCap: 10n * U,
@@ -83,7 +83,7 @@ export function sentence(p: RulePreset): string {
   const ask =
     p.askUnder > p.autoPerAction
       ? `From ${fmt(p.autoPerAction)} to ${fmt(p.askUnder)} it asks your phone first.`
-      : `Anything above that is impossible — it can never ask.`;
+      : `It can never pay more than that, and it can't ask to.`;
   const heartbeat =
     p.heartbeatSec > 0n
       ? ` If you don't check in for ${Number(p.heartbeatSec) / 86_400} days, it pauses itself.`

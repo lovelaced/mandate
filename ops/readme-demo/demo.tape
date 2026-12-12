@@ -40,7 +40,7 @@ Ctrl+B
 Type "o"
 Sleep 400ms
 Type "mandated revoke --mandate 1 --yes" Enter
-Wait+Screen /record complete/
+Wait+Screen /record is complete/
 Sleep 1500ms
 
 # Anyone can check the record the agent left behind.

@@ -81,7 +81,7 @@ export function describe(r: Receipt, voided?: Set<string>): RowView {
       if (confirms)
         return { ...base, glyph: "·", state: "note", sentence: `Payment ${confirms.seq.padStart(2, "0")} confirmed on-chain`, amount: null, pending: false, prov: null };
       if (memo && !memo.startsWith("{")) {
-        const stopped = /kill switch|no longer live|halting|revoked|paused/i.test(memo);
+        const stopped = /kill switch|no longer live|isn't live|halting|revoked|paused/i.test(memo);
         const failed = /did not land|failed/i.test(memo) && !stopped;
         return {
           ...base,

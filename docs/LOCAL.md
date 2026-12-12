@@ -25,7 +25,7 @@ the local chain to practice the real setup flow:
 node daemon/dist/src/index.js create --hub $MANDATE_HUB --ws $MANDATE_WS --dev-seal \
     --session $MANDATE_SESSION_H160 --preset dca --brain local \
     --allow $MANDATE_SINK --fund 20000000000000 --record /tmp/m2
-# → mandate #2 created — rulebook signed and bound on-chain.
+# → mandate #2 created. Its rulebook is signed, and the contract holds its fingerprint
 ```
 
 Then poke around (each command talks to the local chain via

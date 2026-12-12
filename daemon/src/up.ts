@@ -137,7 +137,7 @@ export async function up(o: UpOptions): Promise<void> {
     }
     if (existsSync(cpStatePath)) cpState = JSON.parse(readFileSync(cpStatePath, "utf8"));
     const replayed = await attestor.recover();
-    say(`resuming — ${receipts.length} receipts on file, ${replayed} republished from WAL`);
+    say(`resuming: ${receipts.length} receipts on file, ${replayed} sent again from the agent's private log`);
     event("resumed", { receipts: receipts.length, republished: replayed });
   } else {
     writeFileSync(receiptsPath, "");
@@ -172,8 +172,8 @@ export async function up(o: UpOptions): Promise<void> {
       say(`checkpoint ${cp.fromSeq}..${cp.toSeq} anchored (root ${cp.root.slice(0, 14)}…)`);
       event("checkpoint", { fromSeq: cp.fromSeq, toSeq: cp.toSeq, root: cp.root, anchored: true });
     } catch (e) {
-      if (isTransient(e)) say(`checkpoint deferred (chain unreachable) — root is in the record`);
-      else say(`checkpoint anchor failed (${String(e).slice(0, 80)}) — root is in the record`);
+      if (isTransient(e)) say(`couldn't reach the chain to store this checkpoint; its fingerprint is in the record`);
+      else say(`couldn't store this checkpoint in the contract (${String(e).slice(0, 80)}); its fingerprint is in the record`);
       event("checkpoint", { fromSeq: cp.fromSeq, toSeq: cp.toSeq, root: cp.root, anchored: false, reason: isTransient(e) ? "chain unreachable" : String(e).slice(0, 200) });
     }
     cpState = { lastCheckpointedSeq: cp.toSeq, lastCheckpointAt: Date.now(), prevRoot: cp.root };
@@ -203,7 +203,7 @@ export async function up(o: UpOptions): Promise<void> {
       await hub.requestApproval(o.mandateId, intent.target, value, "0x", approvalWait);
       req = await hub.approvalRequestOf(o.mandateId);
       const asked = await emit(noteReceipt(`approval request ${nº(req.number)}: pay ${pas(value)} to ${intent.target}, waiting for the owner until ${utc(req.deadline)}`));
-      say(`asked the owner to approve ${pas(value)} to ${intent.target} (request ${nº(req.number)}, open until ${utc(req.deadline)}) — answer from the phone, or \`mandated approve --mandate ${o.mandateId}\``);
+      say(`asked the owner to approve ${pas(value)} to ${intent.target} (request ${nº(req.number)}, open until ${utc(req.deadline)}). Answer from your phone or with \`mandated approve --mandate ${o.mandateId}\``);
       event("approval_requested", { seq: asked.seq, number: req.number, target: intent.target, valuePlanck: intent.value, deadline: req.deadline, requestHash: req.hash });
     } else {
       say(`picking up request ${nº(req.number)}, still ${req.state}`);
@@ -254,7 +254,7 @@ export async function up(o: UpOptions): Promise<void> {
       }
       backoffMs = o.intervalMs;
       if (!live) {
-        halted = "mandate no longer live (paused, revoked, or expired) — halting";
+        halted = "the mandate isn't live anymore (paused, revoked, or expired), so the agent stopped";
         break;
       }
 
@@ -336,9 +336,9 @@ export async function up(o: UpOptions): Promise<void> {
         await emit(await confirmInput(receipt.seq, txHash as Hex32));
       } catch (e) {
         if (isTransient(e)) {
-          say(`chain unreachable during payment #${receipt.seq} — will retry, not recorded as failed`);
+          say(`couldn't reach the chain during payment #${receipt.seq}. Trying again; it isn't recorded as failed`);
           event("payment_not_submitted", { seq: receipt.seq, reason: "chain unreachable" });
-          await emit(noteReceipt(`payment Nº ${receipt.seq.padStart(4, "0")} could not be submitted — chain unreachable, retrying`));
+          await emit(noteReceipt(`payment Nº ${receipt.seq.padStart(4, "0")} could not be submitted: the chain was unreachable, trying again`));
           await sleep(backoffMs);
           continue;
         }
@@ -350,10 +350,10 @@ export async function up(o: UpOptions): Promise<void> {
           stillLive = null; // unknown — do not assert a kill
         }
         if (stillLive === false) {
-          say("owner pulled a kill switch mid-action — the chain refused the payment");
+          say("the owner stopped the agent mid-payment, and the chain refused the payment");
           event("payment_stopped", { seq: receipt.seq, reason: "the owner's kill switch took effect mid-action" });
           await emit(noteReceipt(`payment Nº ${receipt.seq.padStart(4, "0")} stopped: the owner's kill switch took effect mid-action`, "stopped"));
-          halted = "mandate no longer live — halting";
+          halted = "the mandate isn't live anymore (paused or revoked), so the agent stopped";
           break;
         }
         say(`payment #${receipt.seq} failed: ${String(e).slice(0, 100)}`);
@@ -369,13 +369,13 @@ export async function up(o: UpOptions): Promise<void> {
     }
   } finally {
     // audit D6: terminal receipt + final checkpoint ALWAYS run, on any exit.
-    const ending = halted ?? (stopSignal ? `stopped by the operator (${stopSignal}) — clean shutdown` : "run complete — clean shutdown");
+    const ending = halted ?? (stopSignal ? `stopped by the operator (${stopSignal}), shut down cleanly` : "run complete, shut down cleanly");
     if (halted || stopSignal) say(ending);
     event("stopping", { reason: ending });
     try {
       const finalReceipt = await emit(noteReceipt(ending));
       await checkpointNow();
-      say(`${receipts.length} receipts (final #${finalReceipt.seq}) — record complete`);
+      say(`${receipts.length} receipts, the last is #${finalReceipt.seq}. The record is complete.`);
       event("finished", { receipts: receipts.length, finalSeq: finalReceipt.seq });
     } catch (e) {
       console.error(`mandated: shutdown record incomplete: ${String(e).slice(0, 120)}`);

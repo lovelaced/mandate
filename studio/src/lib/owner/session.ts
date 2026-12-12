@@ -101,20 +101,20 @@ async function connect(): Promise<OwnerSession> {
       : undefined,
   });
   const res = await manager.connect(host ? "host" : "dev");
-  if (!res.ok) throw new Error(`The wallet did not connect: ${String((res.error as Error)?.message ?? res.error)}`);
+  if (!res.ok) throw new Error(`The Polkadot app didn't connect: ${String((res.error as Error)?.message ?? res.error)}`);
   let account = manager.getState().selectedAccount;
   if (!host) {
     // //Charlie stands in for the phone on the local chain (funded there; see testing/chopsticks)
     const charlie = res.value.find((a) => a.name?.toLowerCase() === "charlie") ?? res.value[2];
     if (charlie) account = manager.selectAccount(charlie.address).ok ? charlie : account;
   }
-  if (!account) throw new Error("The wallet has no account for Mandate yet.");
+  if (!account) throw new Error("The Polkadot app didn't share an account for Mandate. Close Mandate and open it again.");
 
   let client: PolkadotClient;
   let devSeal = false;
   if (host) {
     const provider = await getHostProvider(ASSET_HUB_NEXT_GENESIS);
-    if (!provider) throw new Error("The Polkadot app did not offer a connection to Paseo Asset Hub Next.");
+    if (!provider) throw new Error("The Polkadot app couldn't connect to Paseo Asset Hub Next, where Mandate's contract lives.");
     client = createClient(provider);
   } else {
     const url = (import.meta.env.VITE_MANDATE_WS as string | undefined) ?? "ws://localhost:8000";

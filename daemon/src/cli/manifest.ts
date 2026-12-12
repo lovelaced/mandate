@@ -68,7 +68,7 @@ export function buildManifest(o: ManifestOptions, ownerPair: KeyringPair): Manif
       description: p.forWhat,
       intents: ["transfer"],
       hardLimits: `${dec(p.autoPerAction)} auto / ${dec(p.askUnder)} approval / ${dec(p.dailyCap)} per period`,
-      approvalPolicy: p.askUnder > p.autoPerAction ? `phone approval between ${dec(p.autoPerAction)} and ${dec(p.askUnder)}` : "no approval band — above auto is forbidden",
+      approvalPolicy: p.askUnder > p.autoPerAction ? `phone approval between ${dec(p.autoPerAction)} and ${dec(p.askUnder)}` : "no approval band: anything above the automatic cap is refused",
       inferenceBudget: { unit: "tokens", perEpoch: "100000", enforcement: "daemon-local (NOT on-chain — see §8.2)" },
     },
     tools: [{ name: "product-sdk", version: "pinned" }],
