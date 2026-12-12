@@ -2,7 +2,7 @@
 
 Mandate puts an AI agent's spending limits in a smart contract on Polkadot, instead of in a prompt it might ignore. The agent's budget stays in the contract, which pays only the addresses you listed, only up to the caps you set, and only until you stop it. Everything the agent does or declines goes into a signed record that anyone can check.
 
-**This is an early prototype.** It runs end to end on Paseo Asset Hub Next, a Polkadot test network that runs contracts, and on a local copy of it. Nothing runs with real money, no AI model is connected yet (the agent is a script that repeats one fixed payment), the contracts are unaudited, and the code has no license. Details: [what works and what doesn't yet](#what-works-and-what-doesnt-yet).
+**This is an early prototype.** It runs end to end on Paseo Asset Hub Next, a Polkadot test network that runs contracts, and on a local copy of it. Nothing runs with real money, no AI model is connected yet (the agent is a script that repeats one fixed payment), and the contracts are unaudited. Details: [what works and what doesn't yet](#what-works-and-what-doesnt-yet).
 
 - **Set limits the agent can't change.** A cap per payment, a cap per day or week, an expiry date, and a list of allowed addresses live in the contract, which checks them before any payment moves.
 - **Approve the bigger payments yourself.** A payment above the automatic cap waits for your answer, from Mandate inside the Polkadot app on your phone or from your computer, and goes ahead only if you approve it.
@@ -180,4 +180,6 @@ npm run e2e:revive                        # contracts on the local chain; needs 
 
 ## License
 
-No license has been chosen yet. Until one is added, please don't copy this code into other projects.
+[AGPL-3.0-or-later](LICENSE), except the contracts in [`contracts/`](contracts/LICENSE), which are MIT so other contracts can build on them.
+
+The studio bundles the [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) typeface, under the SIL Open Font License; its license text is in [`licenses/`](licenses/OFL_bricolage.txt).

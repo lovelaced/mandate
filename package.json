@@ -2,7 +2,7 @@
   "name": "mandate-monorepo",
   "private": true,
   "version": "0.1.0",
-  "description": "Mandate — don't put the AI on the chain; put its leash on the chain.",
+  "description": "Mandate \u2014 don't put the AI on the chain; put its leash on the chain.",
   "workspaces": [
     "packages/*",
     "watcher-cli",
@@ -25,5 +25,6 @@
   },
   "overrides": {
     "@polkadot-api/json-rpc-provider": "0.2.0"
-  }
+  },
+  "license": "AGPL-3.0-or-later"
 }

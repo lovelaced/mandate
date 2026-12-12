@@ -52,7 +52,7 @@ Updated 2026-07-03. Milestone numbers refer to the implementation plan (§10).
 - WAL encryption at rest (xchacha) + salt store; currently plaintext.
 - Statement TTL/quota handling + `MAX_USER_TOTAL` budgeting for announcement volume.
 - Bulletin retention renewal job for receipt batches (bodies expire ~2 weeks; checkpoints keep them accountable, but availability is a service).
-- License decision; naming/trademark pass (decision 13.5).
+- Naming/trademark pass (decision 13.5). The license is settled: AGPL-3.0-or-later, contracts MIT.
 - Threat model doc (`docs/THREAT_MODEL.md`) publishing §12 verbatim.
 
 ## Known risks / open questions

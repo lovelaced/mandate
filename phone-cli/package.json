@@ -4,11 +4,16 @@
   "private": true,
   "description": "Approve, decline, pause and revoke a Mandate agent from a computer paired with the Polkadot app on your phone.",
   "type": "module",
-  "bin": { "mandate-phone": "./mandate-phone.mjs" },
-  "engines": { "node": ">=22.3" },
+  "bin": {
+    "mandate-phone": "./mandate-phone.mjs"
+  },
+  "engines": {
+    "node": ">=22.3"
+  },
   "dependencies": {
     "@parity/product-sdk-terminal": "0.17.2",
     "polkadot-api": "^3.3.1",
     "viem": "^2.54.2"
-  }
+  },
+  "license": "AGPL-3.0-or-later"
 }
