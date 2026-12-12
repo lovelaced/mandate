@@ -226,9 +226,11 @@ export function LandingPage() {
               <span className="idx">01</span>
               <h3>It spends only what you allow</h3>
               <p>
-                Three numbers: below the first it acts alone; between them, your phone buzzes and
-                nothing happens until you tap Approve — once, for that exact payment; above the
-                ceiling there is no button for the AI to press.
+                Three numbers: below the first it acts alone; between them, it asks you, and
+                nothing happens until you tap Approve in Mandate on your phone, once, for that
+                exact payment; above the ceiling there is no button for the AI to press. For now
+                that takes a nightly build of the Polkadot app for Android, and you see a request
+                while Mandate is open.
                 <span className="fact" style={{ display: "block" }}>enforced by the MandateHub contract, not by settings the AI could edit</span>
               </p>
             </div>
@@ -246,9 +248,9 @@ export function LandingPage() {
               <span className="idx">03</span>
               <h3>You can always shut it off</h3>
               <p>
-                Pause (undoable), revoke (permanent — the money comes home), an end date, and a
-                dead-man's switch if you go quiet. Each works from your phone, even if the AI's
-                computer is compromised.
+                Pause (undoable), revoke (permanent, the money comes home), an end date, and a
+                dead-man's switch if you go quiet. Pause and revoke also work from your phone,
+                even if the AI's computer is compromised.
                 <span className="fact" style={{ display: "block" }}>you watched revoke happen mid-payment in the story above</span>
               </p>
             </div>

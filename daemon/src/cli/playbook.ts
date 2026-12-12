@@ -71,13 +71,13 @@ export const RECIPES: Recipe[] = [
     id: "bills",
     title: "Pay the bills, ask about the big ones",
     kind: "money",
-    what: "Small recurring charges go through silently; anything over your threshold buzzes your phone and waits. A captured approval can't be replayed for a different amount.",
+    what: "Small recurring charges go through on their own; anything over your threshold waits until you approve it, on your phone (link it with `mandated phone invite`) or with `mandated approve`. An approval covers one numbered request, so it can't be reused for a different amount.",
     preset: "bill-pay",
     commands: [
       "mandated create --hub <HUB> --session $SESSION_H160 --preset bill-pay --allow <biller1> --allow <biller2> --fund 1000000000000",
       "mandated up     --hub <HUB> --mandate <id> --target <biller1> --value <planck>",
     ],
-    status: "needs-approvals",
+    status: "runnable",
   },
   {
     id: "task-worker",

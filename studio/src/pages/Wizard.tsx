@@ -29,7 +29,7 @@ const STEPS: { title: string; body: string; fact?: string }[] = [
   },
   {
     title: "Bring it to life",
-    body: "Copy one command onto any computer you trust and run it. The agent pairs with your phone, takes its first heartbeat, and its public page — on this site, no login — flips to alive.",
+    body: "Copy one command onto any computer you trust and run it. The agent takes its first heartbeat and its public page on this site flips to alive. Link your phone once, and it can approve the agent's bigger payments, pause it, and revoke it.",
     fact: "npx mandated up --mandate <id>",
   },
   {

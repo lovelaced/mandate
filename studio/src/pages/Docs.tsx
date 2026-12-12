@@ -119,8 +119,9 @@ mandated pause --hub $HUB --mandate 7`}
             <div className="step">
               <div className="step-head"><span className="step-num" /><h3>Two keys — cold owner, hot session</h3></div>
               <p>
-                The <b>owner</b> key holds all authority (issue, pause, revoke) — keep it on your
-                phone. The <b>session</b> key lives on the daemon box and has <b>no</b> power of
+                The <b>owner</b> key holds all authority (issue, change the rules, pause, revoke).
+                Keep it off the agent's computer; a linked phone can approve, pause and revoke
+                without it. The <b>session</b> key lives on the daemon box and has <b>no</b> power of
                 its own. The mandate binds the session key by its pallet-revive H160:
               </p>
               <Cmd>{`dot account create owner && dot account create session
@@ -187,7 +188,7 @@ export MANDATE_OWNER_SURI="<owner mnemonic>"  # tells mandated who owns the mand
             </div>
             <div className="ucard">
               <h3>Bill-pay with approvals</h3>
-              <p>Small charges clear silently; big ones buzz your phone and wait. <span className="soon">approvals · M3</span></p>
+              <p>Small charges clear on their own; bigger ones wait until you approve them on your phone.</p>
               <code>--preset bill-pay</code>
             </div>
             <div className="ucard">

@@ -5,7 +5,8 @@ Mandate puts an AI agent's spending limits in a smart contract on Polkadot, inst
 **This is an early prototype.** It runs end to end on a local copy of Paseo Asset Hub Next, a Polkadot test network that runs contracts. Nothing is deployed on a public network, no AI model is connected yet (the agent is a script that repeats one fixed payment), the contracts are unaudited, and the code has no license. Details: [what works and what doesn't yet](#what-works-and-what-doesnt-yet).
 
 - **Set limits the agent can't change.** A cap per payment, a cap per day or week, an expiry date, and a list of allowed addresses live in the contract, which checks them before any payment moves.
-- **Stop it whenever you like.** Pausing is reversible. Revoking is permanent and sends the unspent budget back to you.
+- **Approve the bigger payments yourself.** A payment above the automatic cap waits for your answer, from Mandate inside the Polkadot app on your phone or from your computer, and goes ahead only if you approve it.
+- **Stop it whenever you like.** Pausing is reversible. Revoking is permanent and sends the unspent budget back to you. Both work from your phone too.
 - **Get a receipt for everything.** Each payment, refusal, and stop becomes a signed receipt that carries the hash of the one before, so the record can't be edited quietly.
 - **Check the record yourself.** The `watcher` command re-checks a record offline and names the first receipt that was changed, removed, or held back.
 
@@ -68,6 +69,28 @@ Each terminal needs the three setup lines from the section above. Ctrl-C in the 
 
 `mandated help` lists the other commands: `create` issues a mandate from a preset such as `dca`, `rules` changes its limits, and `pause` and `unpause` stop and restart it. Every command prints JSON when you add `--json`, so a script or an AI assistant can drive it: one object per command, and for `up` one object per event, one per line.
 
+## Approve from your phone
+
+Payments between the automatic cap and the approval cap wait for you. The agent asks, the contract numbers the request, and nothing moves until you or your phone answers. A request stays open for 10 minutes (`--approval-wait` changes that, up to an hour); if nobody answers, or you decline, the agent records a refusal and moves on. Once you approve, the agent has 10 minutes to pay. Only one request is open at a time.
+
+On the local network a test key stands in for your phone, because a real phone can't reach a chain running on your computer:
+
+```bash
+mandated phone invite --mandate 1 --json    # prints a one-time code
+mandated phone accept --invite <code>       # //Charlie accepts it, standing in for a phone
+
+# terminal A: the agent asks to pay 3, above mandate #1's automatic cap of 0.5
+mandated up --mandate 1 --target $MANDATE_SINK --value 30000000000 \
+  --manifest studio/public/record/manifest.json \
+  --record studio/public/record --wal /tmp/mandate-local-wal
+
+# terminal B: see the request and answer it, as the phone or as the owner
+mandated requests --mandate 1
+mandated approve --mandate 1 --suri //Charlie   # or: mandated decline …
+```
+
+With a real phone, on the public test network: `mandated phone invite` prints a QR code. Scan it with your phone's camera, Mandate opens inside the Polkadot app, and one tap links the phone. From then on, Mandate on your phone shows the agent's request in plain words, such as "Your agent wants to pay 3.00 PAS to 0x0000…00AA", with Approve and Decline, and buttons to pause or revoke the agent. The phone can't change the limits, unpause the agent, or link another phone; those stay with the owner key. If you'd rather answer at a keyboard, [`phone-cli/`](phone-cli/mandate-phone.mjs) pairs a computer with your phone and has the phone sign each answer.
+
 ## How the limits are enforced
 
 ```
@@ -91,7 +114,7 @@ Each terminal needs the three setup lines from the section above. Ctrl-C in the 
   watcher ──────┘ re-checks every receipt with nothing but the files
 ```
 
-A **mandate** is one agent's entry in the contract: a budget, limits, and two keys. The **owner key** is yours, and only it can change the limits or revoke. If you name a guardian address when you create the mandate, it can pause the agent and nothing else. The **session key** lives with the agent. It holds none of the budget, only enough for transaction fees, and can do two things: ask the contract to pay, and file a fingerprint of its receipts.
+A **mandate** is one agent's entry in the contract: a budget, limits, and two keys. The **owner key** is yours, and only it can change the limits or unpause. If you name a guardian address when you create the mandate, it can pause the agent and nothing else. Up to four **linked phones** can approve or decline the agent's requests, pause, and revoke. The **session key** lives with the agent. It holds none of the budget, only enough for transaction fees, and can do two things: ask the contract to pay, and file a fingerprint of its receipts.
 
 A payment goes through when the address is on the list, the amount is under the per-payment cap, the period's cap has room, and the budget covers it. Anything else is refused, and so is every request once the mandate is paused, revoked, or expired, or you have missed a check-in you asked for. A stolen session key gets no further: each period it can spend what is left under the cap, to listed addresses, until you revoke.
 
@@ -127,13 +150,14 @@ A hosted copy is at [jet.tf/mandate](https://jet.tf/mandate/). Its Registry page
 
 ## What works and what doesn't yet
 
-Working today on the local copy of the network: creating and funding a mandate, both caps, the allowed list, pause and revoke, receipts with their fingerprints in the contract, and offline checking of a record. The contract tests also cover expiry, the check-in timer, owner-approved payments, and an escrow contract for paid tasks.
+Working today on the local copy of the network: creating and funding a mandate, both caps, the allowed list, pause and revoke, asking for approval and answering from a linked phone or the owner key, receipts with their fingerprints in the contract, and offline checking of a record. The contract tests also cover expiry, the check-in timer, owner-signed payments, and an escrow contract for paid tasks.
 
 Not there yet:
 
 - The contracts aren't deployed on any public network, so the guide's public steps start with deploying them yourself.
 - No AI model is involved. `mandated up` repeats one fixed payment, the `--brain` and `--model-id` options only label the rulebook, and nothing reads a model API key.
-- The agent can't ask you to approve a larger payment. The contract accepts owner-signed payments above the automatic cap, but the agent only records a refusal.
+- Approving from your phone needs a nightly build of the Polkadot app for Android. The store app can't open Mandate or pair with a computer yet, and the iPhone app hasn't been tried.
+- The Polkadot app doesn't notify you about a request. You see it while Mandate is open on your phone, or with `mandated requests`.
 - Records stay on the agent's disk. Publishing them to Polkadot's statement store and Bulletin chain is written but not connected to `mandated up`.
 - The watcher doesn't read the chain. It checks signatures, the hash chain, and the rulebook, not whether a payment or a fingerprint is in the contract.
 

@@ -39,7 +39,8 @@ dot chain list                    # confirm it's there
 ### 1.2 Two keys — cold owner, hot session
 
 The **owner** key holds authority: it issues the mandate and is the only key
-that can pause, revoke, or change the rules. Keep it offline / on your phone.
+that can pause, revoke, or change the rules. Keep it offline. A linked phone can
+approve the agent's requests, pause and revoke without it (`mandated phone invite`).
 The **session** key is what the daemon signs the agent's actions with; it lives
 on the machine that runs the agent and has *no* authority of its own — the
 contract only lets it do what the mandate allows.
@@ -191,9 +192,11 @@ mandated up     --hub $HUB --mandate <id> --target <recipient> --value 200000000
 ```
 
 ### Bill-pay with approvals
-Small charges clear silently; anything over the threshold pushes to your phone
-and waits. A captured approval is single-use and amount-bound — it can't be
-replayed for more. (Needs the approvals push flow — M3.)
+Small charges clear on their own; anything over the threshold waits for your
+answer. Link your phone with `mandated phone invite --mandate <id>` and answer in
+Mandate inside the Polkadot app (a nightly build for Android, for now), or with
+`mandated approve` and `mandated decline` from the owner's computer. An approval
+covers one numbered request, so it can't be reused for a different amount.
 ```bash
 mandated create --hub $HUB --session $SESSION_H160 --preset bill-pay --allow <biller1> --allow <biller2> --fund 1000000000000
 ```
