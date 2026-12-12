@@ -345,7 +345,7 @@ main { flex: 1; width: 100%; }
 }
 
 /* -------------------------------------------------------- page scaffold */
-.page { padding: 3rem 0 6rem; }
+.page { padding-top: 3rem; padding-bottom: 6rem; } /* keep .container's side padding: on a phone the text otherwise touches the edge */
 .page h1 {
   font-family: var(--display); font-weight: 640;
   font-size: clamp(2rem, 4.5vw, 3.2rem); letter-spacing: -0.03em; line-height: 1.0;
@@ -628,3 +628,23 @@ main { flex: 1; width: 100%; }
 .guide a:not(.btn):hover { color: var(--accent); text-decoration-thickness: 2px; }
 .tool .toolinstall { margin: 0.7rem 0 0; font-size: 0.8rem; color: var(--ink-3); }
 .tool .toolinstall code { font-size: 0.72rem; color: var(--ink); }
+
+/* ---------------------------------------------------------------- owner (phone) screens */
+.owner h1 { font-size: clamp(1.6rem, 6vw, 2.4rem); }
+.owner-who { color: var(--ink-3); font-size: 0.9rem; margin: 0 0 1.4rem; }
+.owner-who code, .owner code { font-family: var(--mono); font-size: 0.92em; }
+.owner-card { margin: 0 0 1.2rem; padding: 1.2rem 1.2rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.owner-card h2 { margin: 0 0 0.2rem; font-size: 1.15rem; }
+.owner-status { margin: 0 0 1rem; color: var(--ink-3); font-size: 0.9rem; }
+.owner-request { padding: 1rem 0 0.4rem; border-top: 1px solid var(--line); }
+.owner-ask { font-size: 1.15rem; line-height: 1.4; margin: 0 0 0.3rem; }
+.owner-meta { color: var(--ink-3); font-size: 0.88rem; margin: 0 0 1rem; }
+.owner-quiet { color: var(--ink-3); font-size: 0.9rem; }
+.owner-stops { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.owner-stops .btn, .owner .cta-row .btn { padding: 0.7rem 1.2rem; }
+.owner-confirm { display: block; font-size: 0.92rem; line-height: 1.5; }
+.owner-confirm .btn { margin-top: 0.6rem; }
+.owner-note { margin: 0.9rem 0 0; font-size: 0.92rem; }
+.owner-list { margin: 0 0 1rem 1.1rem; line-height: 1.6; }
+.owner .cta-row { display: flex; gap: 0.6rem; flex-wrap: wrap; margin: 0.4rem 0 0.8rem; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }

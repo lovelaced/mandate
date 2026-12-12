@@ -1,40 +1,25 @@
 /**
- * Three-way host detection — the one and only place this logic lives.
- * (polkadot-triangle canonical implementation.)
+ * Where the studio runs: inside the Polkadot app as a mini app, or in a plain
+ * browser. The product SDK's check is the one the host itself honours (it
+ * looks for the transport the app injects), so it is the only check used.
  */
-export type HostEnvironment = "desktop-webview" | "web-iframe" | "standalone";
+import { isInsideContainerSync } from "@parity/product-sdk-host";
 
-declare global {
-  interface Window {
-    __HOST_WEBVIEW_MARK__?: boolean;
-  }
-}
+export type HostEnvironment = "app" | "standalone";
 
 export function detectHostEnvironment(): HostEnvironment {
-  if (typeof window === "undefined") return "standalone";
-  // Desktop host sets this flag — check FIRST (window.parent === window in Desktop)
-  if (window.__HOST_WEBVIEW_MARK__) return "desktop-webview";
-  // Web host (dotli) loads the product in an iframe — cross-origin access can throw
   try {
-    if (window !== window.top) return "web-iframe";
+    return isInsideContainerSync() ? "app" : "standalone";
   } catch {
-    return "web-iframe"; // SecurityError → cross-origin iframe → host
+    return "standalone";
   }
-  return "standalone";
 }
 
 export function isInHost(): boolean {
-  return detectHostEnvironment() !== "standalone";
+  return detectHostEnvironment() === "app";
 }
 
-/** Tier label rendered in the connect chip (§9.1). */
+/** Shown in the masthead. */
 export function tierLabel(env: HostEnvironment): string {
-  switch (env) {
-    case "desktop-webview":
-      return "in-host · Polkadot Desktop";
-    case "web-iframe":
-      return "in-host · dotli";
-    case "standalone":
-      return "standalone · read-only until connect";
-  }
+  return env === "app" ? "in the Polkadot app" : "in a browser";
 }

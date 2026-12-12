@@ -1,30 +1,191 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { HostEnvironment } from "../lib/host/detect";
+import {
+  ownerSession, loadLinked, forgetLinked, devKeyAllowed, PRODUCT_ID,
+  type MandateView, type OwnerSession, type LinkedMandate,
+} from "../lib/owner/session";
+
+const pas = (planck: bigint) => {
+  const whole = planck / 10_000_000_000n;
+  const cents = (planck % 10_000_000_000n) / 100_000_000n;
+  return `${whole}.${cents.toString().padStart(2, "0")} PAS`;
+};
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+const clock = (unixSec: bigint) => new Date(Number(unixSec) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /**
- * Owner console shell (§9.3). Requires a connected owner; inside a host
- * (Polkadot Desktop or dotli) accounts come from the container bridge —
- * the host handles pairing, no QR here.
+ * The owner's desk, on the phone. Inside the Polkadot app it shows each
+ * mandate this phone is linked to: the agent's open request with Approve and
+ * Decline, and the two stop buttons. Outside the app it explains how to get here.
  */
 export function ConsolePage({ env }: { env: HostEnvironment }) {
+  const [session, setSession] = useState<OwnerSession | null>(null);
+  const [linked, setLinked] = useState<LinkedMandate[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (env !== "app" && !devKeyAllowed) return;
+    ownerSession()
+      .then(async (s) => {
+        setSession(s);
+        setLinked(await loadLinked());
+      })
+      .catch((e) => setProblem(String(e?.message ?? e)));
+  }, [env]);
+
+  if (env !== "app" && !devKeyAllowed) {
+    return (
+      <div className="container page owner">
+        <h1>Your agents, from your phone</h1>
+        <p className="lede">
+          Open Mandate inside the Polkadot app to approve your agent's requests, pause it, or revoke it.
+          Link your phone from your computer first:
+        </p>
+        <pre className="cmdblock">mandated phone invite --mandate &lt;number&gt; --hub &lt;address&gt;</pre>
+        <p>
+          That prints a QR code. Scan it with your phone's camera and Mandate opens in the Polkadot app,
+          ready to link. For now this needs a nightly build of the Polkadot app for Android.
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div className="container page">
-      <h1>Your agents, your rules</h1>
-      <p className="lede">
-        Pending approvals, the band editor, and the two buttons that matter — labeled with their
-        real consequences: “Pause — next block, reversible.” “Revoke — permanent, funds sweep back
-        to you.”
-      </p>
-      {env === "standalone" ? (
+    <div className="container page owner">
+      <h1>Your agents</h1>
+      {session && (
+        <p className="owner-who">
+          {session.source === "test key" ? "Test key standing in for a phone" : `Your Mandate account in the Polkadot app (${PRODUCT_ID})`}:{" "}
+          <code>{short(session.account.address)}</code>
+        </p>
+      )}
+      {problem && <p className="callout">{problem}</p>}
+      {!session && !problem && <p className="owner-quiet">Connecting to the wallet…</p>}
+      {session && linked && linked.length === 0 && (
         <div className="empty">
-          Connect with Polkadot to open your desk. Inside Polkadot Desktop or the dotli browser
-          this happens automatically — nothing to install, no account to create.
-        </div>
-      ) : (
-        <div className="empty">
-          Host session detected ({env}). The live desk — approvals inbox, spend meters, band
-          editor, kill switches — opens when the Hub contract client lands.
+          This phone isn't linked to a mandate yet. On the computer that owns it, run{" "}
+          <code>mandated phone invite</code> and scan the QR code it prints.
         </div>
       )}
+      {session && linked?.map((m) => (
+        <MandateCard key={`${m.hub}-${m.id}`} session={session} m={m} onForget={async () => {
+          await forgetLinked(m);
+          setLinked(await loadLinked());
+        }} />
+      ))}
     </div>
+  );
+}
+
+function MandateCard({ session, m, onForget }: { session: OwnerSession; m: LinkedMandate; onForget: () => void }) {
+  const [view, setView] = useState<MandateView | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const alive = useRef(true);
+  const id = BigInt(m.id);
+
+  const refresh = useCallback(async () => {
+    try {
+      const v = await session.view(m.hub, id);
+      if (alive.current) setView(v);
+    } catch (e) {
+      if (alive.current) setNote(`Could not read mandate #${m.id}: ${String((e as Error)?.message ?? e)}`);
+    }
+  }, [session, m.hub, m.id]);
+
+  useEffect(() => {
+    alive.current = true;
+    refresh();
+    // The app has no notifications for requests yet, so this screen checks
+    // every few seconds while it is open.
+    const t = setInterval(() => document.visibilityState === "visible" && refresh(), 4000);
+    return () => {
+      alive.current = false;
+      clearInterval(t);
+    };
+  }, [refresh]);
+
+  // A result line is about the tap that caused it; it clears so it never
+  // contradicts what the owner's computer did afterwards.
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => alive.current && setNote(null), 12_000);
+    return () => clearTimeout(t);
+  }, [note]);
+
+  async function act(label: string, fn: string, args: unknown[], done: string) {
+    setBusy(label);
+    setNote(null);
+    try {
+      await session.send(m.hub, fn, args);
+      setNote(done);
+      await refresh();
+    } catch (e) {
+      setNote(`${label} didn't go through: ${String((e as Error)?.message ?? e)}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!view) return <section className="ucard owner-card"><h2>Mandate #{m.id}</h2><p className="owner-quiet">Reading…</p></section>;
+
+  const r = view.request;
+  const status = view.revoked ? "Revoked. It can't pay anyone again." : view.live ? "Running" : "Stopped (paused or expired)";
+
+  return (
+    <section className="ucard owner-card">
+      <h2>Mandate #{m.id}</h2>
+      <p className="owner-status">{status}</p>
+      {!view.linked && !view.revoked && (
+        <p className="callout">This phone is no longer linked to mandate #{m.id}, so it can't answer for it. <button className="linkish" onClick={onForget}>Remove it from this list</button></p>
+      )}
+
+      {r.state === "open" && (
+        <div className="owner-request">
+          <p className="owner-ask">
+            Your agent wants to pay <b>{pas(r.value)}</b> to <code>{short(r.target)}</code>
+            {r.plainPayment ? "." : ", with a contract call."}
+          </p>
+          <p className="owner-meta">Request Nº {String(r.number)} · answer by {clock(r.deadline)}</p>
+          <div className="cta-row">
+            <button className="btn primary" disabled={!!busy || !view.linked} onClick={() => act("Approve", "approveRequest", [id, r.number], `Approved. The agent pays it on its next check, within ten minutes.`)}>
+              {busy === "Approve" ? "Approving…" : "Approve"}
+            </button>
+            <button className="btn ghost" disabled={!!busy || !view.linked} onClick={() => act("Decline", "declineRequest", [id, r.number], "Declined. Nothing is paid.")}>
+              {busy === "Decline" ? "Declining…" : "Decline"}
+            </button>
+          </div>
+        </div>
+      )}
+      {r.state === "approved" && (
+        <p className="owner-meta">You approved request Nº {String(r.number)} ({pas(r.value)} to <code>{short(r.target)}</code>). The agent pays it by {clock(r.payBy)}.</p>
+      )}
+      {r.state !== "open" && r.state !== "approved" && !view.revoked && (
+        <p className="owner-quiet">
+          Nothing is waiting for you. Requests show up here while this screen is open; the Polkadot app doesn't notify you about them yet.
+        </p>
+      )}
+
+      {!view.revoked && (
+        <div className="owner-stops">
+          <button className="btn ghost" disabled={!!busy || !view.live || !view.linked} onClick={() => act("Pause", "pause", [id], "Paused. The agent stops at its next check, and only the owner's computer can let it continue.")}>
+            {busy === "Pause" ? "Pausing…" : "Pause the agent"}
+          </button>
+          {!confirmRevoke ? (
+            <button className="btn ghost" disabled={!!busy || !view.linked} onClick={() => setConfirmRevoke(true)}>Revoke for good</button>
+          ) : (
+            <span className="owner-confirm">
+              Revoking ends this mandate permanently and sends the money left in it back to the owner.{" "}
+              <button className="btn primary" disabled={!!busy} onClick={() => act("Revoke", "revoke", [id], "Revoked. The money left in it went back to the owner.").then(() => setConfirmRevoke(false))}>
+                {busy === "Revoke" ? "Revoking…" : "Revoke"}
+              </button>{" "}
+              <button className="btn ghost" disabled={!!busy} onClick={() => setConfirmRevoke(false)}>Keep it</button>
+            </span>
+          )}
+        </div>
+      )}
+      {note && <p className="owner-note" role="status">{note}</p>}
+    </section>
   );
 }

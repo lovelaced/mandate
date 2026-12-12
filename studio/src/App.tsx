@@ -8,6 +8,7 @@ import { RegistryPage } from "./pages/Index";
 import { AgentPage } from "./pages/Agent";
 import { WizardPage } from "./pages/Wizard";
 import { ConsolePage } from "./pages/Console";
+import { LinkPage } from "./pages/Link";
 import { DocsPage } from "./pages/Docs";
 import { AuditPage } from "./pages/Audit";
 
@@ -34,8 +35,8 @@ export function App() {
       kind: "host",
       summary: `environment detected: ${env} — ${
         env === "standalone"
-          ? "read-only browsing; connect appears at the first signing moment"
-          : "host accounts and signing available via the container bridge"
+          ? "read-only browsing in a browser"
+          : "inside the Polkadot app: this page's Mandate account can sign"
       }`,
     });
   }, [env]);
@@ -47,8 +48,10 @@ export function App() {
   else if (path.startsWith("/agents")) page = <RegistryPage />;
   else if (path.startsWith("/create")) page = <WizardPage />;
   else if (path.startsWith("/console")) page = <ConsolePage env={env} />;
+  else if (path.startsWith("/link")) page = <LinkPage env={env} query={new URLSearchParams(queryStr ?? "")} />;
   else if (path.startsWith("/docs") || path.startsWith("/guide")) page = <DocsPage />;
-  else page = <LandingPage />;
+  // Inside the Polkadot app, Mandate opens on the owner's desk, not the website's front page.
+  else page = env === "app" ? <ConsolePage env={env} /> : <LandingPage />;
 
   const active = (prefix: string) => (route.startsWith(prefix) ? "active" : "");
 
@@ -59,13 +62,21 @@ export function App() {
           <a className="wordmark" href="#/">
             Mandate <small>studio</small>
           </a>
-          <nav>
-            <a className={active("/agents") || active("/agent/")} href="#/agents">Registry</a>
-            <a className={active("/audit")} href="#/audit">Audit</a>
-            <a className={active("/create")} href="#/create">Create</a>
-            <a className={active("/console")} href="#/console">Console</a>
-            <a className={active("/docs") || active("/guide")} href="#/docs">Guide</a>
-          </nav>
+          {env === "app" ? (
+            <nav>
+              <a className={active("/console") || (route === "/" ? "active" : "")} href="#/console">Your agents</a>
+              <a className={active("/audit")} href="#/audit">Audit</a>
+              <a className={active("/docs") || active("/guide")} href="#/docs">Guide</a>
+            </nav>
+          ) : (
+            <nav>
+              <a className={active("/agents") || active("/agent/")} href="#/agents">Registry</a>
+              <a className={active("/audit")} href="#/audit">Audit</a>
+              <a className={active("/create")} href="#/create">Create</a>
+              <a className={active("/console")} href="#/console">Console</a>
+              <a className={active("/docs") || active("/guide")} href="#/docs">Guide</a>
+            </nav>
+          )}
           <span className="tier">{tierLabel(env)}</span>
           <ThemeToggle />
         </div>

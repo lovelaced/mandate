@@ -1,6 +1,6 @@
 /**
- * MandateHub client — substrate-native only. Reads are ReviveApi.call
- * dry-runs over WebSocket via @parity/product-sdk-contracts (.query());
+ * MandateHub reads for the public pages — substrate-native only. Reads are
+ * ReviveApi.call dry-runs (polkadot-api 3, unsafe API, no descriptors);
  * writes will go through .tx() with SignerManager product accounts
  * (host_create_transaction — Paseo Next v2 ships the AsPgas signed
  * extension, so the PJS signing path is not usable). No ETH RPC anywhere.
@@ -43,56 +43,46 @@ export function hubAddress(): string | null {
   return (import.meta.env.VITE_MANDATE_HUB as string | undefined) ?? null;
 }
 
-type HubContract = {
-  nextMandateId: { query: () => Promise<{ success: boolean; value: bigint }> };
-  sessionKeyOf: { query: (id: bigint) => Promise<{ success: boolean; value: string }> };
-  isLive: { query: (id: bigint) => Promise<{ success: boolean; value: boolean }> };
-};
+type Read = (fn: "nextMandateId" | "sessionKeyOf" | "isLive", args: unknown[]) => Promise<unknown>;
 
-let hubPromise: Promise<HubContract | null> | null = null;
+let hubPromise: Promise<Read | null> | null = null;
 
-/** Lazy: the chain client (and its descriptors chunk) load only when a hub
- *  address is configured, keeping the public pages light.
- *
- *  dotli's contract: a sandboxed app gets chain access through the host
- *  bridge, NOT by dialing an RPC itself (the sandbox-checker flags a raw
- *  WebSocket, and the host may refuse it). So inside a container we defer to
- *  the host-provided provider; only standalone browsing opens its own
- *  connection. Reads are ReviveApi dry-runs either way — never ETH RPC. */
-function getHub(): Promise<HubContract | null> {
+/** Lazy: the chain connection loads only when a hub address is configured,
+ *  keeping the public pages light. Inside the Polkadot app the connection goes
+ *  through the app (the page never dials a node itself); in a browser it opens
+ *  its own WebSocket. Reads are ReviveApi dry-runs either way, never ETH RPC. */
+function getHub(): Promise<Read | null> {
   if (!hubPromise) {
     hubPromise = (async () => {
       const addr = hubAddress();
       if (!addr) return null;
-      if (isInHost()) {
-        // The host-routed provider path rides on the account/signing bridge,
-        // which pairs with product-sdk-host once its protocol version is
-        // confirmed against the live dotli host-container (see spec/VERSIONS).
-        // Until then, don't open a raw socket the sandbox would flag.
-        log({
-          kind: "host",
-          summary: "inside a host container — chain access will route through the host bridge (raw WebSocket suppressed); live Hub reads pending host-provider wiring",
-          raw: { hub: addr },
-        });
-        return null;
-      }
-      const [{ createChainClient }, { createContractFromClient }, { paseo_asset_hub }] = await Promise.all([
-        import("@parity/product-sdk-chain-client"),
-        import("@parity/product-sdk-contracts"),
-        import("@parity/product-sdk-descriptors/paseo-asset-hub"),
+      const [{ createClient }, { getWsProvider }, { getHostProvider }, viem] = await Promise.all([
+        import("polkadot-api"),
+        import("polkadot-api/ws"),
+        import("@parity/product-sdk-host"),
+        import("viem"),
       ]);
-      const client = await createChainClient({ chains: { assetHub: paseo_asset_hub } });
+      const provider = isInHost()
+        ? await getHostProvider("0x4349b00e54897e21196fd331015fc5be0f14e118beb0375ed2bb1793737bb57a")
+        : getWsProvider((import.meta.env.VITE_MANDATE_WS as string | undefined) ?? "wss://paseo-asset-hub-next-rpc.polkadot.io");
+      if (!provider) return null;
+      const api = createClient(provider).getUnsafeApi() as any;
       log({
         kind: "chain-read",
-        summary: "standalone: connected to Paseo Asset Hub Next directly (contract reads are ReviveApi dry-runs — no ETH RPC)",
+        summary: isInHost()
+          ? "connected to Paseo Asset Hub Next through the Polkadot app (contract reads are ReviveApi dry-runs)"
+          : "connected to Paseo Asset Hub Next directly (contract reads are ReviveApi dry-runs, no ETH RPC)",
         raw: { hub: addr },
       });
-      return createContractFromClient(
-        client.raw.assetHub,
-        paseo_asset_hub,
-        addr as `0x${string}`,
-        MANDATE_HUB_ABI as unknown as Parameters<typeof createContractFromClient>[3]
-      ) as unknown as HubContract;
+      // any account works as the origin of a read-only dry-run
+      const origin = "5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM";
+      return async (fn, args) => {
+        const data = viem.encodeFunctionData({ abi: MANDATE_HUB_ABI, functionName: fn, args: args as never });
+        const dry = await api.apis.ReviveApi.call(origin, addr.toLowerCase(), 0n, undefined, undefined, viem.hexToBytes(data));
+        if (!dry.result.success || dry.result.value.flags & 1) throw new Error(`${fn} reverted`);
+        const out = dry.result.value.data;
+        return viem.decodeFunctionResult({ abi: MANDATE_HUB_ABI, functionName: fn, data: (typeof out === "string" ? out : viem.bytesToHex(out)) as `0x${string}` });
+      };
     })();
   }
   return hubPromise;
@@ -100,19 +90,18 @@ function getHub(): Promise<HubContract | null> {
 
 /** Enumerate mandates from chain state (event indexer comes later). */
 export async function listMandates(): Promise<HubMandate[] | null> {
-  const hub = await getHub();
-  if (!hub) return null;
-  const next = await hub.nextMandateId.query();
-  if (!next.success) return [];
+  const read = await getHub();
+  if (!read) return null;
+  const next = (await read("nextMandateId", [])) as bigint;
   log({
     kind: "chain-read",
-    summary: `MandateHub.nextMandateId() dry-run → ${next.value}`,
-    reproduce: `# free read, no signer:\n# contract.nextMandateId.query() via @parity/product-sdk-contracts`,
+    summary: `MandateHub.nextMandateId() dry-run → ${next}`,
+    reproduce: `# free read, no signer: ReviveApi.call(<any account>, ${hubAddress()}, 0, …, nextMandateId())`,
   });
   const out: HubMandate[] = [];
-  for (let id = 1n; id < next.value; id++) {
-    const [sk, live] = await Promise.all([hub.sessionKeyOf.query(id), hub.isLive.query(id)]);
-    if (sk.success) out.push({ id, sessionKey: sk.value, live: live.success && live.value });
+  for (let id = 1n; id < next; id++) {
+    const [sk, live] = await Promise.all([read("sessionKeyOf", [id]), read("isLive", [id])]);
+    out.push({ id, sessionKey: String(sk), live: live === true });
   }
   return out;
 }
