@@ -28,7 +28,7 @@ import {
   type ReceiptAnn,
 } from "@mandate/core";
 
-const HELP = `mandate watcher — verify agent records yourself, trusting no one
+const HELP = `mandate watcher: check an agent's record yourself, trusting no one
 
 USAGE
   watcher <command> [options]
@@ -140,7 +140,7 @@ if (cmd === "vectors") {
   });
   say("✓ announcements");
   emit({ ok: true, command: "vectors" });
-  say("all golden vectors pass — this build implements the protocol correctly");
+  say("all golden vectors pass: this build implements the protocol correctly");
 } else if (cmd === "verify") {
   const file = flag("file") ?? usage("verify needs --file <receipts.jsonl>");
   const receipts = jsonl<Receipt>(file);
