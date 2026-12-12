@@ -29,7 +29,7 @@ Updated 2026-07-03. Milestone numbers refer to the implementation plan (§10).
 
 ### M3 — glass box goes live + the brain
 8. **Planner + inference providers**: the `InferenceProvider` interface and three adapters — `anthropic` (Messages API, always `closed-api`), `openai-compatible` (hosted or self-hosted; mode by endpoint class), `local-pinned` (weights-hash assertion at startup). Key hygiene: env-only + CI grep-guard (`sk-ant-`, `sk-`, `Bearer `). Daemon-local inference budget with halt receipt.
-9. **Approvals round-trip**: `mandate/approval-request/1` / `approval/1` statements + host push notification; in-browser approvals inbox in the console; `executeWithApproval` wiring; single-use nonce demo.
+9. **Approvals round-trip**: built in December 2026 through the contract instead of statements (spec §6, decision 13.9): the agent opens a numbered request; the owner's phone answers from Mandate inside the Polkadot app or from a paired computer (`phone-cli/`), or the owner key answers with `mandated approve`. Left: a notification when a request opens (the app has none for this yet; a background worker could poll), and approvals in the store build of the app once it opens mini apps.
 10. **Studio live feeds**: statement subscription (host mode) for announcements, Bulletin body fetch + join by hash, checkpoint-inclusion rendering (rule 7 pending→pass), mandate panel off Hub events; agent index from chain instead of fixture.
 11. **watcher-cli live mode** (`--agent 0x…`): subscribe announcements, fetch bodies, run all rules; the stranger-runs-it acceptance test.
 12. Adversarial drills recorded (suppress/tamper/crash/replay/wrong-tx).

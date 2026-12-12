@@ -1,5 +1,38 @@
 # Publishing the studio to dotli — the real procedure
 
+## As of December 2026 (supersedes the mnemonic steps below)
+
+Checked on 12 December 2026 with `@parity/polkadot-app-deploy` 0.24.0 and the
+Trinity nightly of the Polkadot app for Android (build 1100).
+
+- **Use 0.24 or newer.** Older releases (0.13) pair with a protocol the
+  current app no longer speaks.
+- **Sign in with the phone, no mnemonic.** `polkadot-app-deploy login` prints a
+  QR code; scan it with the Polkadot app (nightly), tap Link, then approve the
+  Bulletin, statement-store and smart-contract allowances it asks for. The
+  session is stored under `~/.polkadot-apps/`.
+- **The name is `mandateapp.paseo`.** Names on `paseo-next-v2` end in `.paseo`,
+  and 6 to 8 character names are closed to everyone, so `mandate.paseo` can't be
+  registered. The mini app's name also fixes the phone's Mandate account
+  (`//product//mandateapp.paseo/0`), so it doesn't change casually.
+- **Who registers.** With a session, a shared testnet worker account registers
+  the name and uploads, then hands the name to the signed-in phone account.
+  That worker needs at least 16.1 PAS on Asset Hub Next to register; when it's
+  low, pass `--mnemonic` with your own funded key instead.
+- **Build with the hub address.** `VITE_MANDATE_HUB=<H160> npm run build -w @mandate/studio`
+  so the published pages read the deployed contract.
+
+```sh
+cd <a folder with polkadot-app-deploy 0.24 installed>
+npx polkadot-app-deploy login
+npx polkadot-app-deploy <repo>/studio/dist mandateapp.paseo --js-merkle
+```
+
+Open it on the phone with `polkadotapp://mandateapp.paseo/`. Only nightly and
+debug builds of the app open names that aren't built in.
+
+## Earlier notes (July 2026)
+
 Verified against dotli-community (`packages/{config,content,resolver,sandbox-checker,ui}`,
 `apps/sandbox`) and **paritytech/polkadot-app-deploy** (README + DEPLOYMENT.md)
 on 2026-07-04. `ops/publish-studio.sh` runs the canonical tool; this is the
@@ -84,8 +117,6 @@ Per polkadot-app-deploy's DEPLOYMENT.md:
   name — they line up, so no divergence to manage.
 - The 12/16 MiB budget in the script is **self-imposed discipline**, not a
   hard limit — the real ceiling is the Bulletin storage quota.
-- Inside dotli, the app must get chain access through the **host bridge**, not
-  its own socket. `studio/src/lib/hub.ts` suppresses its direct connection
-  when `isInHost()`; the host-provider wiring lands once the
-  `@parity/product-sdk-host` ↔ `@novasamatech/host-container` protocol version
-  is confirmed (spec/VERSIONS.md, deferred item).
+- Inside a host, the app gets chain access through the host, not its own
+  socket: `studio/src/lib/hub.ts` and `studio/src/lib/owner/session.ts` use
+  `getHostProvider()` from `@parity/product-sdk-host` 0.37.
