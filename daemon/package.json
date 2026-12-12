@@ -10,6 +10,7 @@
     "test": "node --test dist/test/*.test.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.20.0",
     "@mandate/core": "0.1.0",
     "@noble/hashes": "2.2.0",
     "@novasamatech/statement-store": "^0.8.10",

@@ -15,6 +15,7 @@ import { hashBody } from "@mandate/core";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { up } from "./up.js";
+import { chat, terminalTransport } from "./chat.js";
 import { createHubClient } from "./executor/hub.js";
 import { PRESETS, sentence, fmt } from "./cli/presets.js";
 import { parseAmount, formatAmount, toDecimal, parseDuration, formatDuration, AmountError } from "./cli/amount.js";
@@ -29,9 +30,13 @@ USAGE
 COMMANDS
   create    Issue a mandate: build+sign the rulebook, createMandate on-chain
               mandated create --hub <H160> --session <H160> --preset dca \\
-                --brain local --model-id llama-3.3-70b --fund 30
-  up        Run the agent loop (watchdog → gate → execute → receipt)
+                --brain anthropic --model-id claude-opus-5-5 --fund 30
+  up        Run the scripted agent: one fixed payment on a schedule
               mandated up --mandate 1 --target <addr> --value 0.5 --interval 1d
+  chat      Talk to the AI agent; it pays within the mandate's limits
+              mandated chat --mandate 1 --manifest record/manifest.json
+                [--brain api|claude-code] [--contacts contacts.json]
+                [--guardian-suri <key>]   (lets "stop" pause the mandate)
   rules     Set the leash. One word for the common cases:
               mandated rules preset dca --mandate 1 [--allow <addr>]...
               mandated rules set --mandate 1 --auto 0.5 --ask-under 20 --daily 25
@@ -148,7 +153,7 @@ if (cmd === "create") {
       agentName: flag("name", `${presetName}-agent`),
       preset: p,
       brain,
-      modelId: flag("model-id", brain === "local" ? "llama-3.3-70b-instruct-q4_K_M" : brain === "anthropic" ? "claude-sonnet-5" : "gpt-4o"),
+      modelId: flag("model-id", brain === "local" ? "llama-3.3-70b-instruct-q4_K_M" : brain === "anthropic" ? "claude-opus-5-5" : "gpt-4o"),
       ownerPubkeyHex: ownerPubkey,
     },
     owner
@@ -161,8 +166,10 @@ if (cmd === "create") {
   // 2. createMandate on-chain, binding the rulebook hash
   const hub = await ownerHub();
   const nowSec = BigInt(Math.floor(Date.now() / 1000));
+  const guardian = flag("guardian", "0x0000000000000000000000000000000000000000") as Hex;
+  if (!/^0x[0-9a-fA-F]{40}$/.test(guardian)) usage(`--guardian must be the pause key's contract address (0x and 40 hex digits)`);
   const { id, txHash } = await hub.createMandate({
-    guardian: "0x0000000000000000000000000000000000000000",
+    guardian,
     sessionKey: session,
     manifestHash,
     manifestCid: flag("manifest-cid", "local/manifest.json"),
@@ -186,10 +193,15 @@ if (cmd === "create") {
   say(`  session key ${session}`);
   if (allowed.length) say(`  allowed: ${allowed.join(", ")}`);
   say(`\n  ${sentence(p)}\n\nThat sentence is now enforced by the chain.`);
-  say(`\nNext:  mandated up --hub ${flag("hub")} --mandate ${id} --manifest ${manifestPath} --target <addr> --value <PAS per payment, like 0.5>`);
+  say(
+    brain === "anthropic"
+      ? `\nNext, talk to it:  mandated chat --hub ${flag("hub")} --mandate ${id} --manifest ${manifestPath}`
+      : `\nNext:  mandated up --hub ${flag("hub")} --mandate ${id} --manifest ${manifestPath} --target <addr> --value <PAS per payment, like 0.5>`,
+  );
   process.exit(0);
 } else if (cmd === "up") {
-  await up({
+  try {
+    await up({
     ws: flag("ws", "wss://paseo-asset-hub-next-rpc.polkadot.io"),
     hub: flag("hub") as Hex,
     mandateId: BigInt(flag("mandate")),
@@ -205,6 +217,45 @@ if (cmd === "create") {
     json,
     approvalWaitSecs: Math.round(durationFlag("approval-wait", "10m", "s") / 1000),
   });
+  } catch (e) {
+    if (/already running this agent's record/.test(String(e))) usage(String((e as Error).message));
+    throw e;
+  }
+  process.exit(0);
+} else if (cmd === "chat") {
+  const hasKey = Boolean(process.env.MANDATE_ANTHROPIC_KEY || process.env.ANTHROPIC_API_KEY);
+  const brain = flag("brain", hasKey ? "api" : "claude-code");
+  if (brain !== "api" && brain !== "claude-code") usage(`--brain must be api or claude-code`);
+  const effort = flag("effort", "medium");
+  if (!["low", "medium", "high"].includes(effort)) usage(`--effort must be low, medium or high`);
+  const max = Number(flag("max-payments-per-message", "3"));
+  if (!Number.isInteger(max) || max < 0) usage(`--max-payments-per-message must be a whole number`);
+  const home = process.env.HOME ?? ".";
+  try {
+    await chat(
+      {
+        ws: flag("ws", "wss://paseo-asset-hub-next-rpc.polkadot.io"),
+        hub: flag("hub") as Hex,
+        mandateId: BigInt(flag("mandate")),
+        suri: flag("suri", process.env.MANDATE_SESSION_SURI ?? "//Bob"),
+        manifestPath: flag("manifest"),
+        recordDir: flag("record", "./record"),
+        walDir: flag("wal", "./private"),
+        devSeal: args.includes("--dev-seal"),
+        brain,
+        model: flag("model", "claude-opus-5-5"),
+        effort: effort as "low" | "medium" | "high",
+        contactsPath: flag("contacts", join(home, ".config", "mandate", "contacts.json")),
+        guardianSuri: args.includes("--guardian-suri") ? flag("guardian-suri") : (process.env.MANDATE_GUARDIAN_SURI ?? null),
+        maxPaymentsPerMessage: max,
+        approvalWaitSecs: Math.round(durationFlag("approval-wait", "10m", "s") / 1000),
+        verbose: !args.includes("--quiet"),
+      },
+      terminalTransport(),
+    );
+  } catch (e) {
+    usage(String((e as Error).message ?? e));
+  }
   process.exit(0);
 } else if (cmd === "rules") {
   const sub = args[1];
@@ -333,7 +384,14 @@ if (cmd === "create") {
     hub.destroy();
     usage(`request Nº ${req.number} is ${req.state}; there is nothing to ${cmd}`);
   }
-  const { txHash } = cmd === "approve" ? await hub.approveRequest(id, number) : await hub.declineRequest(id, number);
+  let txHash: string;
+  try {
+    ({ txHash } = cmd === "approve" ? await hub.approveRequest(id, number) : await hub.declineRequest(id, number));
+  } catch (e) {
+    hub.destroy();
+    if (/REVERTED/.test(String(e))) usage(`the contract refused to ${cmd} request Nº ${number}. Only the owner key or a phone linked to mandate #${id} can answer it, and only while it's open.`);
+    throw e;
+  }
   hub.destroy();
   emit({ ok: true, command: cmd, mandate: String(id), number: String(number), txHash });
   say(cmd === "approve" ? `approved request Nº ${number}: ${plain}. The agent pays it on its next check.` : `declined request Nº ${number}. Nothing is paid.`);

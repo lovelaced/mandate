@@ -10,7 +10,7 @@
  * Opening the record also handles resume: if the private log (WAL) already
  * holds receipts, the record files are kept and the hash chain continues.
  */
-import { existsSync, mkdirSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Keyring } from "@polkadot/keyring";
 import { cryptoWaitReady } from "@polkadot/util-crypto";
@@ -102,6 +102,23 @@ export async function openAgent(o: AgentOptions): Promise<Agent> {
   const manifest = JSON.parse(readFileSync(o.manifestPath, "utf8")) as Manifest;
   mkdirSync(o.recordDir, { recursive: true });
   mkdirSync(o.walDir, { recursive: true });
+  // One writer per record: a second agent on the same private log would fork
+  // the receipt chain. The lock names the process that holds it.
+  const lockPath = join(o.walDir, "agent.lock");
+  if (existsSync(lockPath)) {
+    const pid = Number(readFileSync(lockPath, "utf8").trim());
+    let alive = false;
+    try {
+      if (pid > 0 && pid !== process.pid) {
+        process.kill(pid, 0);
+        alive = true;
+      }
+    } catch {
+      alive = false; // a stale lock from a run that crashed
+    }
+    if (alive) throw new Error(`another mandated (process ${pid}) is already running this agent's record in ${o.walDir}. Stop it first.`);
+  }
+  writeFileSync(lockPath, String(process.pid));
 
   const receiptsPath = join(o.recordDir, "receipts.jsonl");
   const annsPath = join(o.recordDir, "anns.jsonl");
@@ -387,6 +404,7 @@ export async function openAgent(o: AgentOptions): Promise<Agent> {
     }
     wal.close();
     hub.destroy();
+    rmSync(lockPath, { force: true });
   }
 
   return {
