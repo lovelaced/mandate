@@ -185,7 +185,7 @@ export async function up(o: UpOptions): Promise<void> {
    *  open), wait for the answer, and say what happened. Never pays here. */
   const APPROVAL_POLL_MS = 3_000;
   const approvalWait = BigInt(Math.min(Math.max(o.approvalWaitSecs ?? 600, 1), 3600));
-  const nº = (n: bigint | string) => `Nº ${String(n).padStart(4, "0")}`;
+  const nº = (n: bigint | string) => `Nº ${String(n)}`; // as the phone shows it
   const utc = (unixSec: bigint) => new Date(Number(unixSec) * 1000).toISOString().slice(11, 16) + " UTC";
   async function askOwner(intent: { target: Hex; value: string }): Promise<
     | { outcome: "approved"; number: bigint; hash: Hex }
