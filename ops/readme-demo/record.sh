@@ -23,7 +23,7 @@ done
 [ -f ops/local.env ] || { echo "record.sh: no ops/local.env. Start \`npm run local\` first." >&2; exit 1; }
 [ ! -e /tmp/mandate-local-wal ] || { echo "record.sh: /tmp/mandate-local-wal already exists. Move it away; the demo needs a new one." >&2; exit 1; }
 source ops/local.env
-node daemon/dist/src/index.js status --mandate 1 --hub "$MANDATE_HUB" --ws "$MANDATE_WS" --dev-seal | grep -q "is alive" \
+node daemon/dist/src/index.js status --mandate 1 --hub "$MANDATE_HUB" --ws "$MANDATE_WS" --dev-seal | grep -q "is live:" \
   || { echo "record.sh: mandate #1 is not live. Restart \`npm run local\` for a new one." >&2; exit 1; }
 
 OUT=assets/screenshots
