@@ -319,7 +319,7 @@ if (cmd === "create") {
       const { renderQrCode } = await import("@parity/product-sdk-terminal");
       say(`Scan this with your phone's camera to open Mandate in the Polkadot app and link it to mandate #${id}:\n`);
       say(await renderQrCode(link));
-      say(`Or link a phone paired with this computer:  mandated phone pair --hub ${flag("hub")} --invite ${code}`);
+      say(`Or answer from a computer paired with your phone (phone-cli/):  mandate-phone pair --hub ${flag("hub")} --invite ${code}`);
       say(`The invite works once, until ${new Date(Number(deadline) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC. Anyone who sees the QR can use it before you do, so keep it to yourself.`);
     }
     process.exit(0);
