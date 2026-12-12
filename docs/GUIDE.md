@@ -90,24 +90,22 @@ dot paseo-asset-hub-next.query.System.Account session
 > every `dot` extrinsic simulates instead of submitting. Add `--dry-run` to a
 > single one for a fee estimate.
 
-### 1.4 Bring a brain (not connected yet)
+### 1.4 Bring a brain
 
-No AI model is connected yet: `mandated up` repeats one fixed payment, and
-`--brain` and `--model-id` only label the rulebook. Once a model is connected,
-its API key will live in an environment variable on your machine and nowhere
-else, never in the manifest, the chain, a receipt, or a log.
+`mandated chat` runs Claude, in one of two ways. With an Anthropic API key in
+the environment it uses the API; without one it runs the `claude` command
+under your own Claude Code login, locked to Mandate's tools. The key lives in
+an environment variable on your machine and nowhere else, never in the
+manifest, the chain, a receipt, or a log.
 
 ```bash
-# Anthropic
-export MANDATE_ANTHROPIC_KEY=sk-ant-...
-
-# …or any OpenAI-compatible endpoint (OpenAI, OpenRouter, vLLM, Ollama, llama.cpp)
-export MANDATE_OPENAI_KEY=sk-...
-export MANDATE_OPENAI_BASE_URL=https://api.openai.com/v1
-
-# …or local pinned weights, the self-hosted option (outputs become re-checkable)
-ops/hash-weights.sh ./models/llama-3.3-70b-q4_K_M.gguf   # hash goes in the manifest
+export MANDATE_ANTHROPIC_KEY=sk-ant-...    # or ANTHROPIC_API_KEY; leave unset to use Claude Code
 ```
+
+Only Claude runs today. `--brain openai` and `--brain local` still write a
+rulebook, but nothing runs those models yet; the planned options are any
+OpenAI-compatible endpoint (OpenAI, OpenRouter, vLLM, Ollama, llama.cpp) and
+local pinned weights, whose hash would go in the manifest.
 
 The agent's public page labels it hosted or local. A hosted model's *actions*
 are provable but its *words* aren't re-runnable; local pinned weights at
@@ -136,7 +134,7 @@ mandated create \
   --hub $HUB \
   --session $SESSION_H160 \
   --preset dca \
-  --brain anthropic --model-id claude-sonnet-5 \
+  --brain anthropic --model-id claude-opus-5-5 \
   --allow <venue-address> \
   --fund 50 \
   --name my-dca-agent

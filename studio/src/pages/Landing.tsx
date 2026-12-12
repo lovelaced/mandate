@@ -260,12 +260,12 @@ export function LandingPage() {
 
       <section className="section band">
         <div className="container">
-          <h2>Planned: bring your Claude account, your OpenAI key, or your own computer</h2>
+          <h2>Bring your Claude account today; your own computer's model later</h2>
           <p className="section-lede">
-            No AI model is connected yet; for now the agent repeats one fixed payment. Once one
-            is, the rules will work the same no matter which AI does the thinking, and your key
-            will stay on your machine, out of every public record. The badge says what can be
-            checked:
+            The agent runs Claude, through your API key or your Claude Code login, and you talk to
+            it in plain words. The rules work the same no matter which AI does the thinking, and
+            your key stays on your machine, out of every public record. Other models are planned.
+            The badge says what can be checked:
           </p>
           <div>
             <span className="chip hosted">hosted AI: deeds provable, words not re-checkable</span>

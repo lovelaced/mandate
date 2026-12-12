@@ -138,13 +138,14 @@ dot paseo-asset-hub-next.tx.Revive.map_account --from owner
 dot paseo-asset-hub-next.tx.Revive.map_account --from session`}</Cmd>
             </div>
             <div className="step">
-              <div className="step-head"><span className="step-num" /><h3>Bring a brain (not connected yet)</h3></div>
+              <div className="step-head"><span className="step-num" /><h3>Bring a brain</h3></div>
               <p>
-                No AI model is connected yet, so <code>--brain</code> and <code>--model-id</code> only
-                label the rulebook for now. Once one is, its API key will come in through an
-                environment variable and won't appear in any manifest, chain, receipt, or log.
+                <code>mandated chat</code> runs Claude: with an Anthropic API key in the environment
+                it uses the API, and without one it runs Claude Code under your own login. The key
+                comes in through an environment variable and never appears in any manifest, chain,
+                receipt, or log. Only Claude runs today; other models are planned.
               </p>
-              <Cmd>{`export MANDATE_ANTHROPIC_KEY=sk-ant-...       # or MANDATE_OPENAI_KEY (+ _BASE_URL), or local weights
+              <Cmd>{`export MANDATE_ANTHROPIC_KEY=sk-ant-...       # or leave unset to use your Claude Code login
 export MANDATE_OWNER_SURI="<owner mnemonic>"  # tells mandated who owns the mandate`}</Cmd>
             </div>
             <div className="step">
@@ -155,7 +156,7 @@ export MANDATE_OWNER_SURI="<owner mnemonic>"  # tells mandated who owns the mand
                 the exact sentence each one enforces.
               </p>
               <Cmd>{`mandated create --hub <HUB> --session $SESSION_H160 --preset dca \\
-  --brain anthropic --model-id claude-sonnet-5 --allow <venue> --fund 50
+  --brain anthropic --model-id claude-opus-5-5 --allow <venue> --fund 50
 # → mandate #7 created. "…up to 1.00 per payment on its own… expires in 90 days." Enforced by the chain.`}</Cmd>
             </div>
             <div className="step">

@@ -44,7 +44,7 @@ export function WizardPage() {
     <div className="container page formsheet">
       <h1>Set up your agent</h1>
       <p className="lede">
-        The steps this page will walk you through, once it opens. Today the same steps run from the command line, and the agent repeats one fixed payment until an AI model is connected.
+        The steps this page will walk you through, once it opens. Today the same steps run from the command line, where <code>mandated chat</code> is the AI agent you talk to.
         Seven short sections, two signatures, nothing hidden deeper than one click.
       </p>
       {STEPS.map((s, i) => (

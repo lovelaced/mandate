@@ -46,7 +46,7 @@ mandate-specific step. Full walkthrough: docs/GUIDE.md.
 
     # 2. issue the mandate (builds+signs the rulebook, createMandate on-chain, funds it)
     mandated create --hub <H160> --session $SESSION_H160 --preset dca \
-      --brain anthropic --model-id claude-sonnet-5 --allow <addr> --fund <PAS> [--json]
+      --brain anthropic --model-id claude-opus-5-5 --allow <addr> --fund <PAS> [--json]
     # → {"ok":true,"command":"create","mandate":"<id>","txHash","manifestHash","manifestPath",...}
 
 --brain is anthropic | openai | local. Locally, add --ws <ep> --dev-seal and
@@ -68,11 +68,16 @@ the one sentence it enforces on-chain. Amounts are plain decimals.
 
     mandated up --mandate <id> --target <addr> --value <PAS>
 
-No AI model is connected yet: `mandated up` repeats one fixed payment, and
---brain / --model-id only label the rulebook. Once models are connected, their
-keys will enter via env only (MANDATE_ANTHROPIC_KEY / MANDATE_OPENAI_KEY +
-MANDATE_OPENAI_BASE_URL). Never write a key into any file you commit, any
-chain, or any receipt.
+`mandated up` repeats one fixed payment. The AI agent is `mandated chat`:
+
+    mandated chat --mandate <id> --manifest <record>/manifest.json --contacts contacts.json
+      [--brain api|claude-code] [--guardian-suri <pause-only key>]
+
+It runs Claude (the rulebook must name anthropic / claude-opus-5-5), with an API
+key from MANDATE_ANTHROPIC_KEY or ANTHROPIC_API_KEY, or under the owner's Claude
+Code login. Its tools: status, recent_activity, list_contacts, pay, and pause
+when it holds a guardian key. It has no tool to approve, unpause, change limits
+or revoke. Never write a key into any file you commit, any chain, or any receipt.
 
 ## Recipes
 
