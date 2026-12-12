@@ -94,15 +94,7 @@ async function connect(): Promise<OwnerSession> {
   const host = inApp();
   if (!host && !devKeyAllowed) throw new Error("Open Mandate in the Polkadot app to approve requests from your phone.");
 
-  const manager = new SignerManager({
-    dappName: PRODUCT_ID,
-    persistence: null,
-    onConnect: host
-      ? async (_account, { requestResourceAllocation }) => {
-          await requestResourceAllocation([{ tag: "SmartContractAllowance", value: { tag: "Index", value: 0 } }]);
-        }
-      : undefined,
-  });
+  const manager = new SignerManager({ dappName: PRODUCT_ID, persistence: null });
   const res = await manager.connect(host ? "host" : "dev");
   if (!res.ok) throw new Error(`The Polkadot app didn't connect: ${String((res.error as Error)?.message ?? res.error)}`);
   let account = manager.getState().selectedAccount;
@@ -170,6 +162,24 @@ async function connect(): Promise<OwnerSession> {
     if (!res.ok) throw new Error(`the chain rejected the transaction (${JSON.stringify(res.dispatchError).slice(0, 120)})`);
   }
 
+  // Fees inside the app come from the account's PGAS, a free allowance the app
+  // tops up. Ask for it only when the balance is low, right before a
+  // transaction, so opening Mandate never prompts. (2000000000 is PGAS's asset
+  // id on Asset Hub Next; a claim gives 5·10^10, the app tops up below 20%.)
+  const PGAS = 2_000_000_000;
+  async function ensureFees() {
+    if (!host) return;
+    let units = 0n;
+    try {
+      units = BigInt((await api.query.Assets.Account.getValue(PGAS, account!.address))?.balance ?? 0n);
+    } catch {
+      return; // can't tell; let the transaction say
+    }
+    if (units >= 10_000_000_000n) return;
+    const { requestResourceAllocation } = await import("@parity/product-sdk-host");
+    await requestResourceAllocation([{ tag: "SmartContractAllowance", value: { tag: "Index", value: 0 } }]);
+  }
+
   let mapped = false;
   async function ensureMapped() {
     if (mapped) return;
@@ -179,6 +189,7 @@ async function connect(): Promise<OwnerSession> {
   }
 
   async function send(hub: Hex, fn: string, args: unknown[]) {
+    await ensureFees();
     await ensureMapped();
     const data = encodeFunctionData({ abi: OWNER_ABI, functionName: fn as never, args: args as never });
     const dry = await dryRun(hub, data);

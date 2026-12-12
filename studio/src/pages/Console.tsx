@@ -10,7 +10,11 @@ const pas = (planck: bigint) => {
   const cents = (planck % 10_000_000_000n) / 100_000_000n;
   return `${whole}.${cents.toString().padStart(2, "0")} PAS`;
 };
-const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`.toLowerCase();
+// contract addresses read better in lower case; account addresses (SS58) are case-sensitive
+const short = (a: string) => {
+  const s = `${a.slice(0, 6)}…${a.slice(-4)}`;
+  return a.startsWith("0x") ? s.toLowerCase() : s;
+};
 /** What went wrong, in words an owner can act on. */
 const friendly = (e: unknown) => {
   const m = String((e as Error)?.message ?? e);
