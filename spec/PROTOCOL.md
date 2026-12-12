@@ -28,6 +28,8 @@ vectors live in `spec/vectors/` and every implementation must pass them in CI.
    `mandate/checkpoint/1`, `mandate/manifest/1`, `mandate/negotiation/1`,
    `mandate/approval-request/1`, `mandate/approval/1`. Version bumps are
    whole-number and breaking; verifiers reject unknown versions loudly.
+   (The two approval strings are reserved. Approvals travel through the
+   contract instead, see §6, so no object carries them today.)
 8. **Amounts** — protocol objects carry amounts in planck, the chain's
    smallest native unit (`valuePlanck`). `MandateHub` counts in the unit
    pallet-revive gives contracts: planck × the runtime constant
@@ -45,7 +47,7 @@ Ethereum JSON-RPC shim is not used by any component, ever.
 | Concern | Mechanism |
 |---|---|
 | Contract reads (`canExecute`, mandate state) | `ReviveApi.call` dry-runs via `@parity/product-sdk-contracts` `.query()` — free, no signer |
-| Contract writes (`execute`, `pause`, `revoke`, …) | `Revive.call` extrinsics via `.tx()`; in-host signing through `SignerManager` **product accounts** (`host_create_transaction` — required on Paseo Next v2, which ships the `AsPgas` signed extension that PJS-path signers reject) |
+| Contract writes (`execute`, `pause`, `revoke`, …) | `Revive.call` extrinsics. The daemon signs with its session key. The owner's phone signs with its **product account** for the Mandate mini app (`@parity/product-sdk-signer` inside the Polkadot app; `@parity/product-sdk-terminal` from a paired computer), extension version 1, with fees paid from the app's smart contract allowance (PGAS) |
 | Contract deployment | `Revive.instantiate_with_code` extrinsic with resolc-compiled PolkaVM bytecode (see ops/RUNBOOK.md §2; no SDK deploy helper yet) |
 | Receipt liveness | Statement store (`@parity/product-sdk-statement-store`): **announcements only** — `MAX_STATEMENT_SIZE` is 512 bytes and a full receipt does not fit. Daemon = local mode with a `StatementSignerWithKey`; studio = host mode in-container |
 | Receipt bodies + manifests + evidence | Bulletin via `@parity/product-sdk-cloud-storage` (`store()` builder, CIDv1 blake2b-256). In-container reads via host preimage (`fetchBytes`); standalone watchers read via their own gateway/full-node path |
@@ -115,10 +117,58 @@ Per receipt, in order; the first failure names the rule:
 | 6 | Action anchoring: tx exists, calldata hashes to `callHash` | needs chain |
 | 7 | Checkpoint inclusion: Merkle path to `root`, root matches on-chain record | path: yes; anchor: needs Hub |
 | 8 | Manifest consistency: receipt `model.*` equals manifest's; `evidenceCid` passes `verifyStored()` | partial |
-| 9 | Approval binding: ownerSig verifies, intentHash recomputes, on-chain `ApprovedExecution` exists; auto-band within caps/allowlist | partial |
+| 9 | Approval binding. A receipt in the `approved` band names its approval: `nonce` + `intentHash` + `approvedAt` always; `ownerSig` null for a contract request (§6), set for `executeWithApproval`. On-chain, `RequestPaid(id, nonce, intentHash)` (or `ApprovedExecution`) exists in the confirmed transaction. Other bands carry no approval fields | shape: yes; on-chain event: needs Hub |
 
 Out of scope, rendered as such: semantic output quality; faithfulness of
 `closed-api` outputs; actions outside the mandate (no authority exists there).
+
+## 6. Linked phones and approval requests (normative)
+
+A payment in the approval band (`canExecute` → 1) is asked for, not signed for.
+
+**Phones.** The owner links up to four phone accounts to a mandate (in
+practice, the Polkadot app's product account for the Mandate mini app,
+`//product//mandateapp.paseo/0`). A linked phone may approve or decline a
+request, `pause`, and `revoke` (the sweep still goes to the owner). It may
+not unpause, change caps or the allowed list, or link phones.
+
+- Invite: the owner's computer makes a throwaway secp256k1 key and calls
+  `invitePhone(id, inviteKey, deadline)` (deadline at most one day ahead). The
+  phone calls `acceptPhone(id, sig)` from its own account, where `sig` is the
+  invite key's EIP-191 personal signature over
+  `phoneInviteDigest = keccak256(abi.encode("mandate/phone-invite/1", hub, chainId, id, phone))`.
+  The invite is single-use, and a copied transaction is useless to any other
+  account because the digest names the sender.
+- `linkPhone(id, phone)` and `unlinkPhone(id, phone)` are owner-only.
+  The session key can never be a phone.
+
+**Requests.** One per mandate at a time.
+
+1. The session key calls `requestApproval(id, target, value, data, window)`
+   (window 1 s to 1 h). The contract numbers it (1, 2, 3, …) and sets
+   `deadline = now + window`. It checks the approval cap and the allowed list
+   now and again at payment.
+2. A phone or the owner calls `approveRequest(id, number)` or
+   `declineRequest(id, number)` before the deadline. Approval sets
+   `payBy = now + 10 minutes`, so an answer in the last seconds can still be
+   paid. A decline may also withdraw an approval not yet paid.
+3. The session key calls `executeApproved(id, data)` before `payBy`; `data`
+   must hash to the request's `dataHash`. The request is marked paid before
+   money moves, and `RequestPaid(id, number, requestHash)` is emitted.
+4. `withdrawRequest(id)` (session key), rotating the session key, and
+   unlinking a phone cancel an open or approved request.
+
+`requestHash = keccak256(abi.encode(hub, chainId, id, number, target, value, dataHash, deadline))`.
+`approvalRequestOf(id)` returns the request with an effective state, where
+an open request past its deadline, or an approved one past `payBy`, reads as
+expired.
+
+**Receipts.** Opening a request writes a `heartbeat` receipt whose
+`outputPublic` begins `approval request Nº`. A paid request's `transfer`
+receipt carries `approval = { band: "approved", nonce: <number>,
+intentHash: <requestHash>, ownerSig: null, approvedAt: <when the agent saw
+the approval> }`. A declined, cancelled or expired request writes a refusal
+receipt saying which (§2). No new object or schema version is needed.
 
 ## 5. Decisions record (week-1 open items)
 
@@ -129,6 +179,7 @@ Out of scope, rendered as such: semantic output quality; faithfulness of
 | 13.3 | Statement channel derivation inputs | **decided by SDK surface**: `StatementStoreClient({appName})` hashes appName as topic1; per-agent routing via `topic2 = <agent pubkey hex>`; `createTopic`/`createChannel` from the pinned SDK. Receipts ride as `mandate/receipt-ann/1` announcements (512-byte statement limit — see §1a) |
 | 13.4 | TaskEscrow.claim routing | **decided**: claim accepted from the mandate's sessionKey or via `MandateHub.execute`; mandate liveness checked in-escrow |
 | 13.5 | Naming/trademark | open |
+| 13.9 | How the owner approves from a phone | **decided** (December 2026): through the contract, not a relayed signature. The agent opens a numbered request; the owner's phone answers with a transaction from its own product account in the Polkadot app, which the contract checks as the sender (§6). Reasons: the app signs sr25519 only, so it can't produce the ECDSA signature `executeWithApproval` checks; the app sponsors fees for Revive calls, so the phone needs no PAS; and the chain is the one place both sides can read without a server. Validated on a chopsticks fork of `next-asset-hub-paseo` (testing/src/revive-e2e.ts). `executeWithApproval` stays for owners with an ECDSA key |
 | 13.6 | Owner-approval signature scheme in `executeWithApproval` | **decided and VALIDATED on-chain** (chopsticks fork of `next-asset-hub-paseo` specVersion 2000033): ECDSA over EIP-191 prefixed digest `keccak256(abi.encode(id, target, value, keccak256(data), nonce, deadline, address(this), block.chainid))`, recovered against an owner-registered **`approvalSignerOf[id]`** key (`setApprovalSigner`; defaults to owner). Rationale: an sr25519 owner's mapped H160 has no recoverable ECDSA key, so the owner's app generates a dedicated secp256k1 approval key and registers it. `ecrecover` confirmed working on pallet-revive; replay confirmed rejected. sr25519-precompile path would be `mandate/approval/2`. |
 | 13.7 | Non-host browser login tier | open |
 | 13.8 | Bulletin vs bulletin-next instance | open |

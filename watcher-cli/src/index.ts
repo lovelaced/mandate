@@ -157,7 +157,9 @@ if (cmd === "vectors") {
     ok: verdict.ok,
     command: "verify",
     receipts: receipts.length,
-    rulesChecked: manifest ? ["1-schema", "2-signature", "3-chain-integrity", "8-manifest-consistency"] : ["1-schema", "2-signature", "3-chain-integrity"],
+    rulesChecked: manifest
+      ? ["1-schema", "2-signature", "3-chain-integrity", "9-approval-binding", "8-manifest-consistency"]
+      : ["1-schema", "2-signature", "3-chain-integrity", "9-approval-binding"],
     firstFailure: verdict.firstFailure,
   });
   if (!verdict.ok) {

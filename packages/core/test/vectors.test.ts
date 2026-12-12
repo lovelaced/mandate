@@ -151,3 +151,16 @@ test("Core3: an announcement stream not starting at seq 1 is rejected (prefix su
   // full stream still verifies
   assert.ok(verifyAnnouncementChain(anns).ok);
 });
+
+test("rule 9: approvals name what approved them", async () => {
+  const { checkApprovalBinding } = await import("../src/verify.js");
+  const chain = load<{ receipts: Receipt[] }>("chain.json");
+  for (const r of chain.receipts) assert.ok(checkApprovalBinding(r).ok, `golden receipt ${r.seq}`);
+  const auto = chain.receipts[0];
+  const request = { ...auto, approval: { band: "approved", intentHash: "0x" + "ab".repeat(32), ownerSig: null, nonce: "7", approvedAt: "1797043794000" } };
+  assert.match(checkApprovalBinding(request).detail, /request Nº 7/);
+  assert.equal(checkApprovalBinding({ ...request, approval: { ...request.approval, nonce: null } }).ok, false);
+  assert.equal(checkApprovalBinding({ ...auto, approval: { ...auto.approval, nonce: "1" } }).ok, false);
+  const note = chain.receipts[3];
+  assert.equal(checkApprovalBinding({ ...note, approval: request.approval }).ok, false);
+});

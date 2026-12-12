@@ -2,7 +2,8 @@
  * Watcher verification rules (spec/PROTOCOL.md §4).
  *
  * This module implements the offline-checkable subset — rules 1, 2, 3, the
- * Merkle-path half of 7, and the receipt-vs-manifest half of 8 — as pure
+ * Merkle-path half of 7, the receipt-vs-manifest half of 8, and the
+ * receipt-shape half of 9 — as pure
  * functions shared by watcher-cli and the studio glass box. Rules needing
  * chain state (4, 5, 6, the anchor half of 7, 9) take injected providers so
  * transports stay swappable and testable.
@@ -18,7 +19,8 @@ export type RuleId =
   | "2-signature"
   | "3-chain-integrity"
   | "7-checkpoint-inclusion"
-  | "8-manifest-consistency";
+  | "8-manifest-consistency"
+  | "9-approval-binding";
 
 export interface RuleResult {
   rule: RuleId;
@@ -168,6 +170,32 @@ export function checkManifestConsistency(receipt: Receipt, manifest: Manifest): 
   };
 }
 
+/**
+ * Rule 9, the part a receipt alone can show (spec §4, §6). A payment receipt
+ * in the approval band must name what approved it: either a request the
+ * contract numbered (`ownerSig` null, `nonce` = request number, `intentHash` =
+ * the contract's request hash) or an owner signature (`executeWithApproval`).
+ * That the approval really happened on-chain (`RequestPaid` /
+ * `ApprovedExecution`) needs the chain and is checked there.
+ */
+export function checkApprovalBinding(receipt: Receipt): RuleResult {
+  const a = receipt.approval;
+  const rule = "9-approval-binding" as const;
+  if (a.band !== "approved") {
+    const clean = a.intentHash === null && a.ownerSig === null && a.nonce === null && a.approvedAt === null;
+    return { rule, ok: clean, detail: clean ? `${a.band} (no approval claimed)` : `band ${a.band} must not carry approval fields` };
+  }
+  if (receipt.action.kind !== "transfer" && receipt.action.kind !== "contract-call") {
+    return { rule, ok: false, detail: `an approval on a ${receipt.action.kind} receipt` };
+  }
+  if (a.nonce === null || a.intentHash === null || a.approvedAt === null) {
+    return { rule, ok: false, detail: "approved, but the request number, its hash or the time is missing" };
+  }
+  return a.ownerSig === null
+    ? { rule, ok: true, detail: `request Nº ${a.nonce}, answered on-chain (RequestPaid check needs the chain)` }
+    : { rule, ok: true, detail: `owner-signed, nonce ${a.nonce} (ApprovedExecution check needs the chain)` };
+}
+
 export interface StreamVerdict {
   ok: boolean;
   results: { seq: string; rules: RuleResult[] }[];
@@ -175,8 +203,8 @@ export interface StreamVerdict {
 }
 
 /**
- * Verify a contiguous receipt stream offline (rules 1–3 per receipt,
- * plus rule 8 when a manifest is supplied).
+ * Verify a contiguous receipt stream offline (rules 1–3 and the offline half
+ * of 9 per receipt, plus rule 8 when a manifest is supplied).
  */
 export function verifyStream(receipts: Receipt[], manifest?: Manifest): StreamVerdict {
   const results: StreamVerdict["results"] = [];
@@ -187,6 +215,7 @@ export function verifyStream(receipts: Receipt[], manifest?: Manifest): StreamVe
       checkSchema(r),
       checkSignature(r as unknown as Record<string, unknown>, r.agent),
       checkChainIntegrity(r, prev),
+      checkApprovalBinding(r),
     ];
     if (manifest) rules.push(checkManifestConsistency(r, manifest));
     for (const rr of rules) {

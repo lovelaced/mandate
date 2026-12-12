@@ -7,19 +7,20 @@ that re-run the golden vectors and the full test matrix.
 | Component | Pin | Notes |
 |---|---|---|
 | Node | >= 22 | daemon + tooling |
-| `@parity/product-sdk-chain-client` | 0.7.7 | PAPI chain access — ALL chain access is substrate-native WebSocket; **no ETH RPC anywhere** |
-| `@parity/product-sdk-descriptors` | 0.6.2 | subpath imports only (`/paseo-asset-hub`, `/paseo-bulletin`) |
-| `@parity/product-sdk-contracts` | 0.8.3 | Revive contract query/tx (`createContractFromClient`; `.query()` = ReviveApi dry-run) |
-| `@parity/product-sdk-signer` | 0.9.0 (aspirational — not yet imported) | `SignerManager`; product accounts via `host_create_transaction` (required: Paseo Next v2 ships `AsPgas`) |
+| `polkadot-api` | 2.1.7 (daemon, testing), 3.3.1 (studio, phone-cli) | all chain access is substrate-native WebSocket or the app's provider; **no ETH RPC anywhere**. The studio uses the unsafe API, so it ships no typed descriptors |
+| `@parity/product-sdk-signer` | 0.18.0 (studio) | `SignerManager`: the mini app's product account inside the Polkadot app; dev accounts in development builds only |
+| `@parity/product-sdk-terminal` | 0.17.2 (phone-cli, outside the workspaces) | QR pairing with the Polkadot app; product-account transactions signed on the phone. The daemon still pins 0.5.4 for its statement transport |
 | `@parity/product-sdk-statement-store` | 0.5.0 | 512-byte statements → receipt announcements (PROTOCOL.md §1a) |
 | `@parity/product-sdk-cloud-storage` | 0.6.7 | Bulletin `store()` builder, CIDv1 blake2b-256; container reads via host preimage |
-| `@parity/product-sdk-host` | 0.12.0 (aspirational — studio uses plain host detection today) | container detection, notifications, resource allocation |
+| `@parity/product-sdk-host` | 0.37.2 (studio) | container detection, the app's chain provider, smart contract allowance, local storage. The Trinity Polkadot app speaks only the truapi protocol; the older `@novasamatech/host-api` packages do not work there |
+| Polkadot app | Trinity nightly (`io.parity.polkadotapp.nightly`, build 1100, 11 December 2026) | opens mini apps by dotNS name and pairs computers by QR; store builds do neither yet |
+| Mini app name | `mandateapp.paseo` | fixes the phone's product account; short names (6 to 8 characters) are closed on paseo-next-v2 |
 | `@polkadot/util-crypto` | 13.5.7 | sr25519 sign/verify (schnorrkel wasm) |
 | `@noble/hashes` | 2.2.0 | blake2b-256 |
 | Foundry / forge | 0.2.0 (31c24b0) | **test harness only** (EVM semantics); deploy is resolc → PolkaVM → `Revive.instantiate_with_code` via PAPI |
 | solc | ^0.8.24 (via foundry) + resolc for deploy artifacts | resolc version TBD at first deploy — record here |
 | Target network | **Paseo Next v2** | see the pinned literals below (source of truth: dotli-community `packages/config/src/network.ts`) |
-| Asset Hub runtime specVersion | 2000033 (`next-asset-hub-paseo`, observed on chopsticks fork) | reconfirm at first live deploy |
+| Asset Hub runtime specVersion | 3006000 (`next-asset-hub-paseo`, observed live 12 December 2026; 2000033 when the fork tests were first written) | reconfirm at each live deploy |
 
 ### Paseo Next v2 — authoritative endpoints & addresses
 
@@ -30,7 +31,7 @@ whose genesis isn't in this set.
 | | value |
 |---|---|
 | Asset Hub RPC | `wss://paseo-asset-hub-next-rpc.polkadot.io` |
-| Asset Hub genesis | `0xbf0488dbe9daa1de1c08c5f743e26fdc2a4ecd74cf87dd1b4b1eeb99ae4ef19f` |
+| Asset Hub genesis | `0x4349b00e54897e21196fd331015fc5be0f14e118beb0375ed2bb1793737bb57a` (parachain 1500; observed 12 December 2026, earlier `0xbf04…f19f`). Not the regular Paseo Asset Hub (parachain 1000), where the public faucet pays by default |
 | Bulletin RPC | `wss://paseo-bulletin-next-rpc.polkadot.io` |
 | Bulletin genesis | `0x8cfe6717dc4becfda2e13c488a1e2061ff2dfee96e7d031157f72d36716c0a22` |
 | Bulletin IPFS gateway | `https://paseo-bulletin-next-ipfs.polkadot.io` |
