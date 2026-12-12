@@ -1,4 +1,4 @@
-# Mandate — instructions for AI agents
+# Mandate: instructions for AI agents
 
 Mandate puts an AI agent's spending authority on Polkadot: an on-chain
 mandate (caps, allowlist, expiry, kill switches) plus a signed, hash-chained
@@ -68,7 +68,9 @@ the one sentence it enforces on-chain. Amounts are plain decimals.
 
     mandated up --mandate <id> --target <addr> --value <planck>
 
-Model keys enter via env only (MANDATE_ANTHROPIC_KEY / MANDATE_OPENAI_KEY +
+No AI model is connected yet: `mandated up` repeats one fixed payment, and
+--brain / --model-id only label the rulebook. Once models are connected, their
+keys will enter via env only (MANDATE_ANTHROPIC_KEY / MANDATE_OPENAI_KEY +
 MANDATE_OPENAI_BASE_URL). Never write a key into any file you commit, any
 chain, or any receipt.
 
@@ -78,8 +80,8 @@ chain, or any receipt.
 
 Common tasks (dca, allowance, bills, task-worker, notary, status-page,
 sentinel) with the exact commands. For general chain work (balances,
-staking, transfers, XCM, governance) use polkadot-cli (`dot`), NOT mandated
-— mandated only does the leash and the receipts.
+staking, transfers, XCM, governance) use polkadot-cli (`dot`), NOT mandated;
+mandated only does the leash and the receipts.
 
 ## Facts you can rely on
 
@@ -89,4 +91,4 @@ staking, transfers, XCM, governance) use polkadot-cli (`dot`), NOT mandated
   is not re-executable. open-pinned agents: outputs are re-runnable
   (weights hash in the manifest, temperature 0).
 - Protocol truth: spec/PROTOCOL.md in the repository. Verification rules,
-  schemas, decisions — when tools and spec disagree, the spec wins.
+  schemas, decisions. When tools and spec disagree, the spec wins.

@@ -21,7 +21,7 @@ export function AgentPage({ agentKey }: { agentKey: string }) {
     return (
       <div className="container page">
         <div className="empty">
-          No agent registered at <code>{agentKey.slice(0, 24)}…</code> — <a href="#/agents">back to the registry</a>.
+          No agent registered at <code>{agentKey.slice(0, 24)}…</code>. <a href="#/agents">Back to the registry</a>.
         </div>
       </div>
     );
@@ -34,8 +34,8 @@ export function AgentPage({ agentKey }: { agentKey: string }) {
       <p style={{ margin: "0.4rem 0 1.6rem" }}>
         <span className={`pill ${agent.manifest.model.mode === "open-pinned" ? "ok" : ""}`}>
           {agent.manifest.model.mode === "open-pinned"
-            ? `open model (${agent.manifest.model.id}) — even its words can be re-checked`
-            : `hosted AI (${agent.manifest.model.id}) — actions provable, words not re-checkable`}
+            ? `open model (${agent.manifest.model.id}): even its words can be re-checked`
+            : `hosted AI (${agent.manifest.model.id}): actions provable, words not re-checkable`}
         </span>{" "}
         <span className="pill">
           {agent.manifest.authMode === "alias" ? "owner proven to be one real person" : "owner not proven to be one real person"}
@@ -44,8 +44,8 @@ export function AgentPage({ agentKey }: { agentKey: string }) {
 
       {chainBroken && (
         <div className="banner-break">
-          THIS RECORD IS BROKEN at receipt {verdict!.firstFailure!.seq}: {verdict!.firstFailure!.detail} —
-          a receipt has been removed or altered. Do not trust this agent.
+          THIS RECORD IS BROKEN at receipt {verdict!.firstFailure!.seq}: {verdict!.firstFailure!.detail}.
+          A receipt has been removed or altered. Do not trust this agent.
         </div>
       )}
 
@@ -58,7 +58,7 @@ export function AgentPage({ agentKey }: { agentKey: string }) {
       )}
 
       <p style={{ color: "var(--ink-3)", fontSize: "0.85rem", maxWidth: "62ch", marginTop: "2rem" }}>
-        An action that isn't in this record didn't happen — the agent has no money or power
+        An action that isn't in this record didn't happen. The agent has no money or power
         outside these rules. Check it without trusting this site:{" "}
         <code>npx @mandate/watcher verify --agent {agent.key.slice(0, 10)}…</code>
       </p>

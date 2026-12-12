@@ -14,12 +14,12 @@ export function RegistryPage() {
       <h1>Every agent, on the record</h1>
       <p className="lede">
         No login, no permission needed. Open any agent and your own browser re-checks its whole
-        history — every receipt, every fingerprint — before showing it to you.
+        history (every receipt, every fingerprint) before showing it to you.
       </p>
       {agents === null && <p className="mono">consulting the registry…</p>}
       {agents?.length === 0 && (
         <div className="empty">
-          The registry is empty — <a href="#/create">issue the first mandate</a>.
+          The registry is empty. <a href="#/create">Issue the first mandate</a>.
         </div>
       )}
       {agents && agents.length > 0 && (

@@ -24,7 +24,7 @@ export function AuditPage({ query }: { query: URLSearchParams }) {
       } else {
         const rs = text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)) as Receipt[];
         setReceipts(rs);
-        log({ kind: "verify", summary: `record loaded: ${rs.length} receipts — verifying in-browser` });
+        log({ kind: "verify", summary: `record loaded: ${rs.length} receipts, verifying in your browser` });
       }
       setError(null);
     } catch (e) {
@@ -52,7 +52,7 @@ export function AuditPage({ query }: { query: URLSearchParams }) {
     <div className="container page" style={{ maxWidth: "56rem" }}>
       <h1>Check any record yourself</h1>
       <p className="lede">
-        Open an agent's <code>receipts.jsonl</code> — and its rulebook, if you have it — and this
+        Open an agent's <code>receipts.jsonl</code> (and its rulebook, if you have it), and this
         page re-runs every check in your browser. Nothing is uploaded anywhere; this is the
         watcher CLI with buttons.
       </p>
@@ -93,8 +93,8 @@ export function AuditPage({ query }: { query: URLSearchParams }) {
           )}
           {chainBroken && (
             <div className="banner-break">
-              THIS RECORD IS BROKEN at receipt {verdict.firstFailure!.seq}: {verdict.firstFailure!.detail} —
-              a receipt has been removed or altered.
+              THIS RECORD IS BROKEN at receipt {verdict.firstFailure!.seq}: {verdict.firstFailure!.detail}.
+              A receipt has been removed or altered.
             </div>
           )}
           <ActivityFeed
@@ -107,8 +107,8 @@ export function AuditPage({ query }: { query: URLSearchParams }) {
 
       {!receipts && !error && (
         <div className="empty" style={{ marginTop: "1.6rem" }}>
-          No record loaded yet. A running agent writes one continuously — look for
-          <code> record/receipts.jsonl</code> next to the daemon.
+          No record loaded yet. A running agent keeps writing one as it goes. Look for
+          <code> record/receipts.jsonl</code> next to the daemon (the program that runs the agent).
         </div>
       )}
     </div>

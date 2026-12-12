@@ -303,7 +303,7 @@ if (cmd === "create") {
   const { generatePrivateKey, privateKeyToAccount } = await import("viem/accounts");
   if (sub === "invite") {
     const id = BigInt(flag("mandate"));
-    const app = flag("app", "mandate.paseo");
+    const app = flag("app", "mandateapp.paseo");
     const hours = Number(flag("hours", "1"));
     if (!(hours > 0 && hours <= 24)) usage("--hours must be between 0 and 24");
     const secret = generatePrivateKey();

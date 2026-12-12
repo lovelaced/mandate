@@ -73,7 +73,7 @@ export function describe(r: Receipt, voided?: Set<string>): RowView {
 
   switch (r.action.kind) {
     case "transfer":
-      if (refused) return { ...base, state: "stop", glyph: "○", sentence: `Refused to send ${amt ?? "funds"} — outside its rules`, amount: null, pending: false };
+      if (refused) return { ...base, state: "stop", glyph: "○", sentence: `Refused to send ${amt ?? "funds"}, which its rules don't allow`, amount: null, pending: false };
       if (voided?.has(String(BigInt(r.seq))))
         return { ...base, state: "note", glyph: "○", sentence: `Tried to send ${amt} to ${target || "an allowed recipient"}. It did not go through.`, prov: null, amount: null, pending: false };
       return { ...base, sentence: `Sent ${amt} to ${target || "an allowed recipient"}` };
@@ -93,11 +93,11 @@ export function describe(r: Receipt, voided?: Set<string>): RowView {
           pending: false,
         };
       }
-      return { ...base, glyph: "·", state: "note", sentence: "Checked in — alive and inside its rules", amount: null, pending: false, prov: null };
+      return { ...base, glyph: "·", state: "note", sentence: "Checked in: alive and inside its rules", amount: null, pending: false, prov: null };
     }
     case "task-claim": return { ...base, glyph: "＋", sentence: "Took on a paid task", amount: null, pending: false };
     case "task-submit": return { ...base, glyph: "↑", sentence: "Handed in finished work", amount: null, pending: false };
-    case "inference": return { ...base, glyph: "…", state: "note", sentence: "Thought it over — no money moved", amount: null, pending: false, prov: null };
+    case "inference": return { ...base, glyph: "…", state: "note", sentence: "Thought it over. No money moved.", amount: null, pending: false, prov: null };
     case "statement": return { ...base, glyph: "◇", state: "note", sentence: "Posted a public note", amount: null, pending: false };
     case "bulletin-put": return { ...base, glyph: "◇", state: "note", sentence: "Filed evidence to public storage", amount: null, pending: false };
     default: return base;

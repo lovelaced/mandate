@@ -45,7 +45,7 @@ export function ThemeToggle() {
   const next = () => setPref((p) => ORDER[(ORDER.indexOf(p) + 1) % ORDER.length]);
 
   return (
-    <button className="theme-toggle" onClick={next} title={`${LABEL[pref]} — click to change`} aria-label={LABEL[pref]}>
+    <button className="theme-toggle" onClick={next} title={`${LABEL[pref]} (click to change)`} aria-label={LABEL[pref]}>
       <span aria-hidden="true">{ICON[pref]}</span>
     </button>
   );

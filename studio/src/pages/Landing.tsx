@@ -68,19 +68,19 @@ function ScrollStory({
   const CHAPTERS = [
     {
       h: "You set the rules once.",
-      p: `A budget of 0.50 per payment on its own, one allowed recipient, a hard daily ceiling. Written to the blockchain — where ${name} cannot edit them.`,
+      p: `A budget of 0.50 per payment on its own, one allowed recipient, a hard daily ceiling. Written to the blockchain, where ${name} cannot edit them.`,
     },
     {
       h: "It worked. Quietly.",
-      p: "Small payments, on schedule, each one inside the budget — and each one leaving a receipt chained to the last. Nothing to approve, nothing to worry about.",
+      p: "Small payments, on schedule, each one inside the budget, and each one leaving a receipt chained to the last. Nothing to approve, nothing to worry about.",
     },
     {
       h: "Then you changed your mind.",
-      p: "One tap. The chain refused the payment already in flight, the agent recorded its own stop, and every remaining coin came back to you. That's the whole point.",
+      p: "One tap. The chain refused the payment already in flight, the agent recorded its own stop, and every remaining coin came back to you.",
     },
     {
       h: "And it can prove all of it.",
-      p: "What you just watched is a real record from a real run — re-verified by your browser before it rendered. Don't take our word: the receipt total is checkable by anyone, forever.",
+      p: "What you just watched is a real record from a real run, re-verified by your browser before it rendered. Don't take our word for it: anyone can check the receipt total.",
     },
   ] as const;
 
@@ -172,7 +172,7 @@ export function LandingPage() {
       <section className="hero">
         <div className="hero-inner">
           <h1>
-            <MaskLine delay={60}>Your AI paid</MaskLine>
+            <MaskLine delay={60}>Your agent paid</MaskLine>
             <MaskLine delay={150}>
               <span className="hchip ok" style={{ animationDelay: "900ms" }}>−0.40 ✓</span> the bills,
               asked <span className="hchip ask" style={{ animationDelay: "1150ms" }}>approve?</span>
@@ -181,17 +181,17 @@ export function LandingPage() {
               first, and stopped
             </MaskLine>
             <MaskLine delay={330}>
-              <span className="hchip kill" style={{ animationDelay: "1400ms" }}>■ the moment you said stop</span>
+              <span className="hchip kill" style={{ animationDelay: "1400ms" }}>■ the moment you said stop</span>,
             </MaskLine>
             <MaskLine delay={420}>
-              — <span className="accent">provably.</span>
+              <span className="accent">provably.</span>
             </MaskLine>
           </h1>
           <div className="below">
             <div className="lede-wrap">
               <p className="lede">
                 A mandate is a budget your AI agent cannot break: what it may spend, who it may
-                pay, when it must ask you first. The rules live on a public blockchain — and every
+                pay, when it must ask you first. The rules live on a public blockchain, and every
                 move lands in a record anyone can check. Scroll to watch a real one.
               </p>
               <div className="cta-row">
@@ -260,28 +260,29 @@ export function LandingPage() {
 
       <section className="section band">
         <div className="container">
-          <h2>Bring your Claude account, your OpenAI key, or your own computer.</h2>
+          <h2>Planned: bring your Claude account, your OpenAI key, or your own computer</h2>
           <p className="section-lede">
-            The rules work the same no matter which AI does the thinking. Your key stays on your
-            machine and never appears in any public record. The badge says what can be checked —
-            and it never lies:
+            No AI model is connected yet; for now the agent repeats one fixed payment. Once one
+            is, the rules will work the same no matter which AI does the thinking, and your key
+            will stay on your machine, out of every public record. The badge says what can be
+            checked:
           </p>
           <div>
-            <span className="chip hosted">hosted AI — deeds provable, words not re-checkable</span>
-            <span className="chip open">open model on your hardware — even the words can be re-checked</span>
+            <span className="chip hosted">hosted AI: deeds provable, words not re-checkable</span>
+            <span className="chip open">open model on your hardware: even the words can be re-checked</span>
           </div>
         </div>
       </section>
 
       <section className="section">
         <div className="container">
-          <h2>Honest answers to fair questions</h2>
+          <h2>Questions to ask before you trust it</h2>
           <div className="qa" style={{ marginTop: "2rem" }}>
             <div className="qa-row">
               <span className="idx">Q1</span>
               <div>
                 <h3>Can you tell whether the AI made a good decision?</h3>
-                <p>No. The record proves what it did and that it stayed inside your rules — not that its choices were smart. Judging quality is still your job.</p>
+                <p>No. The record proves what it did and that it stayed inside your rules, not that its choices were smart. Judging quality is still your job.</p>
               </div>
             </div>
             <div className="qa-row">
@@ -289,10 +290,10 @@ export function LandingPage() {
               <div>
                 <h3>Can you check the AI really said what the record claims?</h3>
                 <p>
-                  Only sometimes — the badge tells you which. A hosted AI runs on someone else's
+                  Only sometimes, and the badge tells you which. A hosted AI runs on someone else's
                   computers: nobody outside can re-run it, and the same question can give different
-                  answers twice. A model on your own machine has a public fingerprint with
-                  randomness off — anyone can re-run it, so a lie about its words is provably a lie.
+                  answers twice. A model on your own machine has a public fingerprint and runs with
+                  randomness off. Anyone can re-run it, so a lie about its words is provably a lie.
                 </p>
               </div>
             </div>
@@ -300,7 +301,7 @@ export function LandingPage() {
               <span className="idx">Q3</span>
               <div>
                 <h3>What if a thief takes over the agent's computer?</h3>
-                <p>They get at most what's left of this period's allowance — the blockchain refuses everything beyond it. You hit revoke; the rest comes back to you.</p>
+                <p>They get at most what's left of this period's allowance. The blockchain refuses everything beyond it. You hit revoke; the rest comes back to you.</p>
               </div>
             </div>
             <div className="qa-row">
@@ -309,8 +310,8 @@ export function LandingPage() {
                 <h3>Why should I trust this page?</h3>
                 <p>
                   Don't. <code>npx @mandate/watcher verify</code> re-runs every check on your own
-                  computer with no help from us — and the audit tape (press `) records everything
-                  this page itself does.
+                  computer with no help from us. And the audit tape (press the ` key) records
+                  everything this page itself does.
                 </p>
               </div>
             </div>

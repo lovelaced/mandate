@@ -73,7 +73,7 @@ export function ActivityFeed({
           {finalRow?.state === "stop" && done ? (
             <>
               <b>Stopped by you.</b> {totals.payments} payments made,{" "}
-              <Odometer value={totals.spent} /> spent — the rest of your money came home.
+              <Odometer value={totals.spent} /> spent. The rest of your money came home.
             </>
           ) : (
             <>

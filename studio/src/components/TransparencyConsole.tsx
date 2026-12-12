@@ -24,7 +24,7 @@ export function TransparencyConsole() {
     <>
       {open && (
         <div className="console-drawer" role="log" aria-label="Transparency console">
-          {entries.length === 0 && <div className="entry">nothing yet — every chain read, signature, and verification will appear here</div>}
+          {entries.length === 0 && <div className="entry">nothing yet; every chain read, signature, and verification will appear here</div>}
           {entries.map((e) => (
             <details className="entry" key={e.id}>
               <summary>
@@ -47,7 +47,7 @@ export function TransparencyConsole() {
       <button className="console-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span className="dot">●</span>
         <span>
-          audit tape — {entries.length} event{entries.length === 1 ? "" : "s"}
+          audit tape: {entries.length} event{entries.length === 1 ? "" : "s"}
           {entries.length > 0 && !open && (
             <span className="latest"> · latest: {entries[entries.length - 1].summary.slice(0, 80)}</span>
           )}

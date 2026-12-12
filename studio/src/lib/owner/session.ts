@@ -13,7 +13,7 @@
  */
 import { createClient, type PolkadotClient } from "polkadot-api";
 import { getWsProvider } from "polkadot-api/ws";
-import { getHostProvider, isInsideContainerSync, getHostLocalStorage } from "@parity/product-sdk-host";
+import { getHostProvider, isInsideContainerSync, getHostLocalStorage, getAccountsProvider } from "@parity/product-sdk-host";
 import { SignerManager, type SignerAccount } from "@parity/product-sdk-signer";
 import { encodeFunctionData, decodeFunctionResult, hexToBytes, bytesToHex, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -144,8 +144,18 @@ async function connect(): Promise<OwnerSession> {
     return decodeFunctionResult({ abi: OWNER_ABI, functionName: fn as never, data: (typeof out === "string" ? out : bytesToHex(out)) as Hex });
   }
 
+  // Inside the app, sign on transaction format 1: format 0 carries no
+  // signature on Asset Hub Next, so the chain can't tell who pays the fee
+  // (it rejects it as Invalid/Payment). Format 1 is also the one that pays
+  // from the account's PGAS allowance.
+  let signer = account.getSigner();
+  if (host) {
+    const accounts = await getAccountsProvider();
+    if (accounts) signer = accounts.getProductAccountSigner({ dotNsIdentifier: PRODUCT_ID, derivationIndex: 0, publicKey: account.publicKey }, { txExtVersion: 1 });
+  }
+
   async function submit(tx: any) {
-    const bytes: Uint8Array = await tx.create(account!.getSigner());
+    const bytes: Uint8Array = await tx.create(signer);
     if (devSeal) {
       await (client as any)._request("author_submitExtrinsic", [bytesToHex(bytes)]);
       await (client as any)._request("dev_newBlock", [{ count: 1 }]);
