@@ -196,6 +196,7 @@ A hosted copy is at [jet.tf/mandate](https://jet.tf/mandate/). Its Registry page
 | [Testing](docs/TESTING.md) | Contributors: the test layers and what each proves |
 | [Roadmap](docs/ROADMAP.md) | What comes next, by milestone |
 | [Runbook](ops/RUNBOOK.md) | Operators: deploying the contracts |
+| [Pointillé Press](docs/PRESS.md) | This branch: an agent that buys prints from a shop on the test network |
 
 ## What works and what doesn't yet
 

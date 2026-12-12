@@ -39,6 +39,7 @@ COMMANDS
                 [--brain api|claude-code] [--contacts contacts.json]
                 [--guardian-suri <key>]   (lets "stop" pause the mandate)
                 [--via contact --bot <pca bot> [--pca <checkout>]]  (talk from the Polkadot app)
+                [--shop <address>]        (a print shop it may buy from)
   rules     Set the leash. One word for the common cases:
               mandated rules preset dca --mandate 1 [--allow <addr>]...
               mandated rules set --mandate 1 --auto 0.5 --ask-under 20 --daily 25
@@ -254,6 +255,7 @@ if (cmd === "create") {
         maxPaymentsPerMessage: max,
         approvalWaitSecs: Math.round(durationFlag("approval-wait", "10m", "s") / 1000),
         verbose: !args.includes("--quiet"),
+        shopAddress: args.includes("--shop") ? (flag("shop") as Hex) : null,
       },
       via === "contact"
         ? contactTransport({

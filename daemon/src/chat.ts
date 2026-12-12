@@ -20,6 +20,7 @@ import { claudeApiBrain, type Brain } from "./planner/claude-api.js";
 import { claudeCodeBrain } from "./planner/claude-code.js";
 import { serveTools } from "./planner/mcp-http.js";
 import { formatAmount } from "./cli/amount.js";
+import { loadShop, type Shop } from "./planner/shop.js";
 
 export interface ChatOptions {
   ws: string;
@@ -40,6 +41,8 @@ export interface ChatOptions {
   approvalWaitSecs: number;
   /** print the operator's lines (tool calls, receipts) */
   verbose: boolean;
+  /** a print shop the agent may buy from (Pointillé Press) */
+  shopAddress?: Hex | null;
 }
 
 /** How the owner and the agent reach each other. */
@@ -184,9 +187,12 @@ export async function chat(o: ChatOptions, transport: Transport): Promise<void> 
       following.delete(key);
       if (stopping && r.kind === "stopped") return;
       const amount = formatAmount(BigInt(intent.value));
+      const isOrder = Boolean(intent.data && intent.data !== "0x");
       const text =
         r.kind === "paid"
-          ? `Request ${nº(number)} was approved, and I paid ${payee} ${amount} (receipt #${r.seq}).`
+          ? isOrder
+            ? `Request ${nº(number)} was approved, and I ordered ${intent.memo} for ${amount}. It's on the press now (receipt #${r.seq}).`
+            : `Request ${nº(number)} was approved, and I paid ${payee} ${amount} (receipt #${r.seq}).`
           : r.kind === "refused"
             ? `Request ${nº(number)} wasn't paid: ${answeredWhy(r.reason)}.`
             : r.kind === "halted"
@@ -218,6 +224,12 @@ export async function chat(o: ChatOptions, transport: Transport): Promise<void> 
     };
   }
 
+  let shop: Shop | null = null;
+  if (o.shopAddress) {
+    shop = await loadShop(agent.hub, o.shopAddress);
+    operator(`shop: ${shop.name} at ${shop.address}`);
+  }
+
   const paymentsThisTurn = { count: 0 };
   const ctx: ToolContext = {
     agent,
@@ -227,9 +239,10 @@ export async function chat(o: ChatOptions, transport: Transport): Promise<void> 
     maxPaymentsPerMessage: o.maxPaymentsPerMessage,
     onAsked: (intent, number, _deadline, payee) => follow(intent, number, payee),
     pause,
+    shop,
   };
   const tools = mandateTools(ctx);
-  const system = systemPrompt({ mandateId: o.mandateId });
+  const system = systemPrompt({ mandateId: o.mandateId, shop });
   const privateDir = join(o.walDir, "chat");
   mkdirSync(privateDir, { recursive: true, mode: 0o700 });
 
@@ -262,7 +275,7 @@ export async function chat(o: ChatOptions, transport: Transport): Promise<void> 
   try {
     const req = await agent.hub.approvalRequestOf(o.mandateId);
     if (req.state === "open" || req.state === "approved") {
-      const name = [...ctx.contacts].find(([, a]) => a === req.target)?.[0] ?? `${req.target.slice(0, 6)}…${req.target.slice(-4)}`;
+      const name = shop && req.target === shop.address ? shop.name : ([...ctx.contacts].find(([, a]) => a === req.target)?.[0] ?? `${req.target.slice(0, 6)}…${req.target.slice(-4)}`);
       const saved = agent.openIntent();
       const intent = saved && saved.number === String(req.number) ? saved.intent : { target: req.target, value: String(req.value), memo: "asked earlier in chat" };
       follow(intent, req.number, name);

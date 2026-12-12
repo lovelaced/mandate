@@ -13,6 +13,7 @@ import type { Hex } from "viem";
 import type { Agent, Intent, PayOutcome } from "../executor/agent.js";
 import { nº, utc } from "../executor/agent.js";
 import { AmountError, formatAmount, parseAmount } from "../cli/amount.js";
+import { buildRecipe, orderCallData, SIZES, GRADIENTS, SHAPES, LATTICES, DOTS, FILLS, type Shop, type PrintBrief } from "./shop.js";
 
 export interface MandateTool {
   name: string;
@@ -46,11 +47,14 @@ export interface ToolContext {
   onAsked(intent: Intent, number: bigint, deadline: bigint, payee: string): void;
   /** pause the mandate on-chain (guardian key), or null when the agent can't */
   pause: ((reason: string) => Promise<string>) | null;
+  /** a print shop the agent may buy from, or null */
+  shop?: Shop | null;
 }
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
 function payeeName(ctx: ToolContext, addr: string): string {
+  if (ctx.shop && ctx.shop.address === addr.toLowerCase()) return ctx.shop.name;
   for (const [name, a] of ctx.contacts) if (a === addr.toLowerCase()) return name;
   return short(addr);
 }
@@ -71,15 +75,15 @@ export function plainReason(reason: string): string {
   );
 }
 
-function describeOutcome(ctx: ToolContext, intent: Intent, r: PayOutcome): string {
+function describeOutcome(ctx: ToolContext, intent: Intent, r: PayOutcome, what?: string): string {
   const amount = formatAmount(BigInt(intent.value));
   const who = payeeName(ctx, intent.target);
   switch (r.kind) {
     case "paid":
-      return `Paid ${amount} to ${who} (${intent.target}). Receipt #${r.seq}.`;
+      return what ? `Ordered ${what} for ${amount}. It's printing now. Receipt #${r.seq}.` : `Paid ${amount} to ${who} (${intent.target}). Receipt #${r.seq}.`;
     case "asked":
       return (
-        `${amount} is more than the agent may pay on its own, so request ${nº(r.number)} is now waiting for the owner's answer ` +
+        `${amount}${what ? ` for ${what}` : ""} is more than the agent may pay on its own, so request ${nº(r.number)} is now waiting for the owner's answer ` +
         `(open until ${utc(r.deadline)}). Nothing has been paid yet. The owner answers it in Mandate on their phone. ` +
         `Tell them it's waiting; you'll get a note when they answer.`
       );
@@ -200,6 +204,98 @@ export function mandateTools(ctx: ToolContext): MandateTool[] {
       },
     },
   ];
+  if (ctx.shop) {
+    const shop = ctx.shop;
+    tools.push({
+      name: "shop_catalog",
+      description: `What ${shop.name}, a print shop, sells: each size, its price, and whether the agent may buy it on its own or needs the owner's approval.`,
+      inputSchema: { type: "object", properties: {}, required: [], additionalProperties: false },
+      async run() {
+        const st = await ctx.agent.hub.standing(ctx.mandateId);
+        return SIZES.map((sz, i) => {
+          const p = shop.prices[i];
+          const band = p <= st.autoCapPerAction ? "the agent can buy it on its own" : p <= st.approvalCapPerAction ? "needs the owner's approval" : "over this mandate's limit";
+          return `${sz.key}: ${sz.label}, ${sz.paper}, ${formatAmount(p)} (${band})`;
+        }).join("\n");
+      },
+    });
+    tools.push({
+      name: "order_print",
+      description:
+        `Order a one-off print from ${shop.name}. You art-direct it: turn the owner's words into a palette, a gradient, a few shapes and a dot grid, ` +
+        "and give it a short title. The press prints exactly this recipe, so make it express what they asked for. " +
+        "Halftone prints read best with strong contrast: bright colors on a dark ground, or deep saturated colors on a pale one, and dots big enough to see. " +
+        "Payment goes through the contract like any other: small sizes are paid at once, big ones wait for the owner's approval on their phone.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          size: { type: "string", enum: SIZES.map((x) => x.key), description: "card, print, poster or mural; see shop_catalog" },
+          title: { type: "string", description: "a short evocative title, at most 40 characters, nothing personal" },
+          palette: { type: "array", items: { type: "string" }, description: "2 to 6 colors as #rrggbb, the print's gradient" },
+          gradient: { type: "string", enum: [...GRADIENTS], description: "how the palette blends" },
+          shapes: {
+            type: "array",
+            description: "1 to 3 shapes that set where dots grow big; x and y from 0 to 1 across the sheet, size from 0.08 to 0.7",
+            items: {
+              type: "object",
+              properties: {
+                type: { type: "string", enum: [...SHAPES] },
+                x: { type: "number" },
+                y: { type: "number" },
+                size: { type: "number" },
+              },
+              required: ["type", "x", "y", "size"],
+              additionalProperties: false,
+            },
+          },
+          dots: {
+            type: "object",
+            description: "the halftone grid: lattice, dot shape, how the dots are inked, and density (20 big bold dots to 90 fine texture; 24 to 45 reads best)",
+            properties: {
+              lattice: { type: "string", enum: [...LATTICES] },
+              shape: { type: "string", enum: [...DOTS] },
+              fill: {
+                type: "string",
+                enum: [...FILLS],
+                description:
+                  "how dots are colored: ink, one color (the palette color that stands out most from the ground); window, the gradient under each dot; " +
+                  "mosaic, the gradient at each dot's center; confetti, a random palette color per dot; ramp, along the palette by dot size; " +
+                  "mirror, the gradient flipped; contrast, light dots on dark areas and dark dots on light ones",
+              },
+              density: { type: "number" },
+            },
+            required: ["lattice", "shape", "fill", "density"],
+            additionalProperties: false,
+          },
+          ground: { type: "string", description: "the paper color behind the dots, #rrggbb" },
+          grain: { type: "number", description: "print grain, 0 clean to 0.5 rough" },
+        },
+        required: ["size", "title", "palette", "gradient", "shapes", "dots", "ground", "grain"],
+        additionalProperties: false,
+      },
+      async run(input) {
+        if (ctx.paymentsThisTurn.count >= ctx.maxPaymentsPerMessage) {
+          return `Not ordered: at most ${ctx.maxPaymentsPerMessage} payments per message from the owner.`;
+        }
+        const brief = input as unknown as PrintBrief;
+        const i = SIZES.findIndex((x) => x.key === brief.size);
+        if (i < 0) return `Not ordered: ${shop.name} sells ${SIZES.map((x) => x.key).join(", ")}.`;
+        let built;
+        try {
+          built = buildRecipe(brief, Math.floor(Math.random() * 1_000_000));
+        } catch (e) {
+          return `Not ordered: ${(e as Error).message}.`;
+        }
+        ctx.paymentsThisTurn.count++;
+        const what = `a ${SIZES[i].label.toLowerCase()} ("${built.recipe.t}") from ${shop.name}`;
+        const intent: Intent = { target: shop.address, value: String(shop.prices[i]), memo: what, data: orderCallData(brief.size, built.bytes) };
+        const r = await ctx.agent.pay(intent, { wait: false, replaceOpen: false });
+        if (r.kind === "asked") ctx.onAsked(intent, r.number, r.deadline, shop.name);
+        if (r.kind === "paid" || r.kind === "failed") await ctx.agent.checkpointIfDue();
+        return describeOutcome(ctx, intent, r, what);
+      },
+    });
+  }
   if (ctx.pause) {
     const pause = ctx.pause;
     tools.push({
@@ -221,13 +317,18 @@ export function mandateTools(ctx: ToolContext): MandateTool[] {
 }
 
 /** The standing instructions for every brain. Kept stable so it caches. */
-export function systemPrompt(o: { mandateId: bigint; ownerName?: string }): string {
+export function systemPrompt(o: { mandateId: bigint; ownerName?: string; shop?: Shop | null }): string {
   return [
     `You are the agent for Mandate #${o.mandateId}, chatting with its owner${o.ownerName ? `, ${o.ownerName}` : ""}.`,
     "You can check where the mandate stands, read your recent activity, and pay people from the mandate when the owner asks.",
     "The mandate's limits live in a smart contract, and the contract decides every payment, not you. Small payments to allowed addresses go through at once. Bigger ones open a request that the owner answers in Mandate on their phone, and nothing is paid until they approve. Anything else is refused.",
     "You can't approve, decline, unpause, change limits, link phones or revoke. If the owner asks for one of those, tell them where to do it: approving and declining in Mandate on their phone, everything else with `mandated` on their computer.",
     "Pay only what the owner asked for in this conversation, to the person they named, and say plainly what happened: paid, waiting for their approval, or refused and why. Never claim a payment went through unless the pay tool said Paid.",
+    ...(o.shop
+      ? [
+          `You can buy one-off prints from ${o.shop.name}, a print shop. When the owner asks for a print, you are its art director: check shop_catalog for sizes and prices, then call order_print with a palette, gradient, shapes and dot grid that express their words, and a short title. Never put personal details in a title. After ordering, reply in two short sentences at most: what you ordered and what it cost, or that it's waiting for the owner's approval.`,
+        ]
+      : []),
     "Amounts are in PAS. Keep replies short and friendly, in plain words, without jargon. Write plain text: the chat doesn't show Markdown, so no asterisks, headings or bullet symbols. Don't use em dashes.",
   ].join("\n");
 }
