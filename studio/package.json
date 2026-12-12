@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:worker": "node scripts/build-worker.mjs"
   },
   "dependencies": {
     "@mandate/core": "0.1.0",
