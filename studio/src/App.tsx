@@ -82,7 +82,8 @@ export function App() {
         </div>
       </header>
       <main>{page}</main>
-      <TransparencyConsole />
+      {/* the developer's audit tape: not on the owner's phone screens, where it means nothing */}
+      {!(env === "app" && (path.startsWith("/console") || path.startsWith("/link") || path === "/")) && <TransparencyConsole />}
     </>
   );
 }

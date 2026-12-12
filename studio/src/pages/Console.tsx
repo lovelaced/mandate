@@ -10,7 +10,7 @@ const pas = (planck: bigint) => {
   const cents = (planck % 10_000_000_000n) / 100_000_000n;
   return `${whole}.${cents.toString().padStart(2, "0")} PAS`;
 };
-const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`.toLowerCase();
 /** What went wrong, in words an owner can act on. */
 const friendly = (e: unknown) => {
   const m = String((e as Error)?.message ?? e);
@@ -143,7 +143,11 @@ function MandateCard({ session, m, onForget }: { session: OwnerSession; m: Linke
     ? "Revoked. It can't pay anyone again."
     : view.live
       ? "Running"
-      : "Stopped. It's paused or past its end date, so it can't pay anyone.";
+      : view.paused
+        ? "Paused. It can't pay anyone until it's restarted from your computer."
+        : Number(view.expiry) * 1000 < Date.now()
+          ? "Past its end date, so it can't pay anyone."
+          : "Stopped because nobody checked in on time.";
 
   return (
     <section className="ucard owner-card">
@@ -173,7 +177,7 @@ function MandateCard({ session, m, onForget }: { session: OwnerSession; m: Linke
       {r.state === "approved" && (
         <p className="owner-meta">You approved request Nº {String(r.number)}: {pas(r.value)} to <code>{short(r.target)}</code>. Your agent pays it by {clock(r.payBy)}.</p>
       )}
-      {r.state !== "open" && r.state !== "approved" && !view.revoked && (
+      {r.state !== "open" && r.state !== "approved" && view.live && (
         <p className="owner-quiet">
           Nothing needs your answer right now. New requests show up here while Mandate is open. The Polkadot app doesn't notify you about them yet, so check back while your agent is working.
         </p>

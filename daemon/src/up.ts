@@ -189,7 +189,7 @@ export async function up(o: UpOptions): Promise<void> {
   const utc = (unixSec: bigint) => new Date(Number(unixSec) * 1000).toISOString().slice(11, 16) + " UTC";
   async function askOwner(intent: { target: Hex; value: string }): Promise<
     | { outcome: "approved"; number: bigint; hash: Hex }
-    | { outcome: "declined" | "expired" | "cancelled" | "stopped"; number: bigint; wasApproved?: boolean }
+    | { outcome: "declined" | "expired" | "cancelled" | "stopped" | "halted"; number: bigint; wasApproved?: boolean }
   > {
     const value = BigInt(intent.value);
     let req = await hub.approvalRequestOf(o.mandateId);
@@ -226,6 +226,12 @@ export async function up(o: UpOptions): Promise<void> {
       await sleep(APPROVAL_POLL_MS);
       try {
         req = await hub.approvalRequestOf(o.mandateId);
+        // A pause or revoke from the owner's phone ends the wait now, not when
+        // the request runs out.
+        if (req.state === "open" && !(await hub.isLive(o.mandateId))) {
+          await hub.withdrawRequest(o.mandateId).catch(() => undefined);
+          return { outcome: "halted", number: req.number };
+        }
       } catch (e) {
         if (!isTransient(e)) throw e; // unreachable chain: keep waiting
       }
@@ -299,6 +305,10 @@ export async function up(o: UpOptions): Promise<void> {
           continue;
         }
         if (answer.outcome === "stopped") continue; // the loop ends; the request expires by itself
+        if (answer.outcome === "halted") {
+          halted = "the mandate isn't live anymore (paused or revoked), so the agent stopped";
+          break;
+        }
         if (answer.outcome !== "approved") {
           const why = {
             declined: `the owner declined request ${nº(answer.number)}`,

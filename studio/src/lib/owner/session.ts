@@ -45,6 +45,9 @@ export interface MandateView {
   id: bigint;
   live: boolean;
   revoked: boolean;
+  paused: boolean;
+  /** unix seconds */
+  expiry: bigint;
   linked: boolean;
   request: Request;
 }
@@ -194,15 +197,18 @@ async function connect(): Promise<OwnerSession> {
   }
 
   async function view(hub: Hex, id: bigint): Promise<MandateView> {
-    const [live, revoked, linked, r] = await Promise.all([
+    const [live, revoked, linked, r, m] = await Promise.all([
       read(hub, "isLive", [id]) as Promise<boolean>,
       read(hub, "isRevoked", [id]) as Promise<boolean>,
       read(hub, "isPhone", [id, account!.h160Address]) as Promise<boolean>,
       read(hub, "approvalRequestOf", [id]) as Promise<[bigint, Hex, bigint, Hex, bigint, number, Hex, bigint]>,
+      read(hub, "mandates", [id]) as Promise<readonly unknown[]>,
     ]);
+    const paused = m[15] === true;
+    const expiry = m[5] as bigint;
     const [number, target, value, dataHash, deadline, state, , payBy] = r;
     return {
-      hub, id, live, revoked, linked,
+      hub, id, live, revoked, paused, expiry, linked,
       request: { number, target, value: await toPlanck(value), plainPayment: dataHash === EMPTY_DATA_HASH, deadline, payBy, state: STATES[state] ?? "none" },
     };
   }
