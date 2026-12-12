@@ -29,6 +29,8 @@ interface Card {
   target: Hex;
   /** unix seconds */
   deadline: string;
+  /** the payee's name when it's a named contract (a shop) */
+  payee?: string | null;
   state: CardState;
   note?: string;
   messageId?: string;
@@ -98,7 +100,7 @@ const STATUS: Record<CardState, string> = {
 function drawCard(c: Card): Node {
   const open = c.state === "open" || c.state === "failed";
   const lines: Node[] = [
-    text(`Your agent wants to pay ${pas(BigInt(c.value))} to ${short(c.target)}`, "TitleMediumRegular"),
+    text(`Your agent wants to pay ${pas(BigInt(c.value))} to ${c.payee ?? short(c.target)}`, "TitleMediumRegular"),
     text(`Mandate #${c.id}, request Nº ${c.number}. ${open ? `Answer by ${clock(BigInt(c.deadline))}.` : ""}`.trim(), "BodySmallRegular", "FgSecondary"),
   ];
   if (c.state === "failed" && c.note) lines.push(text(c.note, "BodySmallRegular", "FgError"));
@@ -228,6 +230,7 @@ async function main() {
           value: String(r.value),
           target: r.target,
           deadline: String(r.deadline),
+          payee: await session.nameOf(r.target).catch(() => null),
           state: "open",
         };
         state.cards[k] = c;
@@ -235,12 +238,12 @@ async function main() {
         const sent = await chat.sendMessage(
           room.roomId,
           { tag: "Custom", value: { messageType: "approval", payload: "0x01" } },
-          { alt: `Your agent wants to pay ${pas(r.value)}` },
+          { alt: `Your agent wants to pay ${pas(r.value)}${c.payee ? ` to ${c.payee}` : ""}` },
         );
         c.messageId = sent.messageId;
         await saveState(state);
         try {
-          await notify?.push({ text: `Your agent wants to pay ${pas(r.value)}. Open Mandate in Chats to answer.` } as never);
+          await notify?.push({ text: `Your agent wants to pay ${pas(r.value)}${c.payee ? ` to ${c.payee}` : ""}. Open Mandate in Chats to answer.` } as never);
         } catch (e) {
           log("notification failed", String(e));
         }

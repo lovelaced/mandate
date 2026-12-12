@@ -131,6 +131,7 @@ export function mandateTools(ctx: ToolContext): MandateTool[] {
         ];
         if (req.state === "open") lines.push(`Request ${nº(req.number)} (${formatAmount(req.value)} to ${payeeName(ctx, req.target)}) is waiting for the owner until ${utc(req.deadline)}.`);
         else if (req.state === "approved") lines.push(`Request ${nº(req.number)} is approved and about to be paid.`);
+        else lines.push(req.number > 0n ? `No request is waiting for the owner. The last one, ${nº(req.number)}, is ${req.state}.` : "No request is waiting for the owner.");
         return lines.join("\n");
       },
     },

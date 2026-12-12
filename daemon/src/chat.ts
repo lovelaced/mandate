@@ -263,16 +263,24 @@ export async function chat(o: ChatOptions, transport: Transport): Promise<void> 
     const req = await agent.hub.approvalRequestOf(o.mandateId);
     if (req.state === "open" || req.state === "approved") {
       const name = [...ctx.contacts].find(([, a]) => a === req.target)?.[0] ?? `${req.target.slice(0, 6)}…${req.target.slice(-4)}`;
-      follow({ target: req.target, value: String(req.value), memo: "asked earlier in chat" }, req.number, name);
+      const saved = agent.openIntent();
+      const intent = saved && saved.number === String(req.number) ? saved.intent : { target: req.target, value: String(req.value), memo: "asked earlier in chat" };
+      follow(intent, req.number, name);
     }
   } catch {
     /* checked again when the AI next pays */
   }
 
   try {
+    // Every message carries where the mandate stands right now, read from the chain.
+    // The brain's conversation can outlive a run (Claude Code keeps its session), so
+    // what it remembers about requests and money can be stale; this can't be.
+    const statusTool = tools.find((t) => t.name === "status");
     await transport.run(async (text) => {
       paymentsThisTurn.count = 0;
       const pending = notes.splice(0);
+      const live = statusTool ? await statusTool.run({}).catch(() => null) : null;
+      if (live) pending.push(`Where the mandate stands right now, read from the chain (this overrides anything earlier in the conversation):\n${live}`);
       return plainText(await brain.reply(text, pending));
     });
     // The owner is gone (end of input). Give an open request a moment to settle in tests and scripts.

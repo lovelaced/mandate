@@ -77,6 +77,8 @@ export interface OwnerSession {
   send(hub: Hex, fn: string, args: unknown[]): Promise<void>;
   view(hub: Hex, id: bigint): Promise<MandateView>;
   acceptInvite(hub: Hex, id: bigint, inviteSecret: Hex): Promise<void>;
+  /** a payee contract's name() (a shop, a service), or null for a plain account */
+  nameOf(address: Hex): Promise<string | null>;
 }
 
 let sessionPromise: Promise<OwnerSession> | null = null;
@@ -230,7 +232,30 @@ async function connect(): Promise<OwnerSession> {
     await send(hub, "acceptPhone", [id, sig]);
   }
 
-  return { account, source: host ? "app" : "test key", chain, read, send, view, acceptInvite };
+  const names = new Map<string, string | null>();
+  async function nameOf(address: Hex): Promise<string | null> {
+    const key = address.toLowerCase();
+    if (names.has(key)) return names.get(key)!;
+    let name: string | null = null;
+    try {
+      const dry = await dryRun(address, "0x06fdde03"); // name()
+      if (dry.result.success && !(dry.result.value.flags & 1)) {
+        const out = dry.result.value.data;
+        const decoded = decodeFunctionResult({
+          abi: [{ type: "function", name: "name", inputs: [], outputs: [{ type: "string" }], stateMutability: "view" }],
+          functionName: "name",
+          data: (typeof out === "string" ? out : bytesToHex(out)) as Hex,
+        }) as string;
+        name = decoded.trim().slice(0, 40) || null;
+      }
+    } catch {
+      name = null; // a plain account, or a contract without a name
+    }
+    names.set(key, name);
+    return name;
+  }
+
+  return { account, source: host ? "app" : "test key", chain, read, send, view, acceptInvite, nameOf };
 }
 
 // ------------------------------------------------------------------ storage

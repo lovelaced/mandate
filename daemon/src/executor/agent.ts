@@ -16,7 +16,7 @@ import { Keyring } from "@polkadot/keyring";
 import { cryptoWaitReady } from "@polkadot/util-crypto";
 import type { KeyringPair } from "@polkadot/keyring/types";
 import { hashBody, ZERO_HASH, type Hex32, type Manifest, type Receipt, type ReceiptAnn } from "@mandate/core";
-import type { Hex } from "viem";
+import { keccak256, type Hex } from "viem";
 import { Wal } from "../attestor/wal.js";
 import { Attestor, type AnnouncementPublisher } from "../attestor/attestor.js";
 import { buildCheckpoint, shouldCheckpoint, type CheckpointerState } from "../checkpointer/checkpointer.js";
@@ -51,6 +51,8 @@ export interface Intent {
   value: string;
   /** why: "scheduled purchase", or the model's one-line reason */
   memo: string;
+  /** call data for the target (a shop's order call); omitted or "0x" for a plain payment */
+  data?: Hex;
   [k: string]: unknown;
 }
 
@@ -89,6 +91,8 @@ export interface Agent {
   settle(intent: Intent): Promise<PayOutcome>;
   /** write a plain note into the record */
   note(memo: string): Promise<Receipt>;
+  /** the full terms of the last request this agent opened (call data included), so a later run can pay it */
+  openIntent(): { number: string; intent: Intent } | null;
   checkpointIfDue(): Promise<void>;
   checkpointNow(): Promise<void>;
   /** closing receipt + final checkpoint + release everything */
@@ -172,6 +176,21 @@ export async function openAgent(o: AgentOptions): Promise<Agent> {
   const hub = createHubClient(o.ws, o.hub, pair, { devSeal: o.devSeal });
   const pas = formatAmount;
 
+  // Checkpoints chain locally (prevRoot) and anchor on-chain in order, so the
+  // local state must agree with the chain's last anchor. It can drift when a
+  // run stops between an anchor landing and the state being saved.
+  try {
+    const last = await hub.lastCheckpoint(o.mandateId);
+    const chainTo = last ? last.toSeq : 0n;
+    if (BigInt(cpState.lastCheckpointedSeq) !== chainTo && chainTo <= BigInt(receipts.length ? receipts[receipts.length - 1].seq : "0")) {
+      say(`the contract's last checkpoint ends at receipt #${chainTo}; the next one picks up from there`);
+      cpState = { lastCheckpointedSeq: String(chainTo), lastCheckpointAt: cpState.lastCheckpointAt, prevRoot: (last ? last.root : ZERO_HASH) as Hex32 };
+      writeFileSync(cpStatePath, JSON.stringify(cpState));
+    }
+  } catch {
+    // chain unreachable: keep the local state; the next anchor tells us if it's off
+  }
+
   /** Build + anchor a checkpoint over receipts not yet checkpointed. The anchor
    *  goes through the session key directly (never execute()): it must work even
    *  when spending is exhausted or the mandate is dead. */
@@ -187,6 +206,11 @@ export async function openAgent(o: AgentOptions): Promise<Agent> {
       if (isTransient(e)) say(`couldn't reach the chain to store this checkpoint; its fingerprint is in the record`);
       else say(`couldn't store this checkpoint in the contract (${String(e).slice(0, 80)}); its fingerprint is in the record`);
       event("checkpoint", { fromSeq: cp.fromSeq, toSeq: cp.toSeq, root: cp.root, anchored: false, reason: isTransient(e) ? "chain unreachable" : String(e).slice(0, 200) });
+      // Not anchored, so it doesn't count: the next checkpoint covers these receipts too.
+      // Only the time moves on, so a failing chain isn't retried on every payment.
+      cpState = { ...cpState, lastCheckpointAt: Date.now() };
+      writeFileSync(cpStatePath, JSON.stringify(cpState));
+      return;
     }
     cpState = { lastCheckpointedSeq: cp.toSeq, lastCheckpointAt: Date.now(), prevRoot: cp.root };
     writeFileSync(cpStatePath, JSON.stringify(cpState));
@@ -195,8 +219,9 @@ export async function openAgent(o: AgentOptions): Promise<Agent> {
 
   const APPROVAL_POLL_MS = 3_000;
   const approvalWait = BigInt(Math.min(Math.max(o.approvalWaitSecs ?? 600, 1), 3600));
+  const dataOf = (intent: Intent): Hex => (intent.data && intent.data !== "0x" ? intent.data : "0x");
   const sameTerms = (req: ApprovalRequest, intent: Intent) =>
-    req.target === intent.target.toLowerCase() && req.value === BigInt(intent.value) && req.dataHash === EMPTY_DATA_HASH;
+    req.target === intent.target.toLowerCase() && req.value === BigInt(intent.value) && req.dataHash === keccak256(dataOf(intent));
   const isPending = (req: ApprovalRequest) => req.state === "open" || req.state === "approved";
 
   type Asked = { kind: "asked" | "busy"; req: ApprovalRequest };
@@ -211,8 +236,11 @@ export async function openAgent(o: AgentOptions): Promise<Agent> {
       req = await hub.approvalRequestOf(o.mandateId);
     }
     if (!(isPending(req) && sameTerms(req, intent))) {
-      await hub.requestApproval(o.mandateId, intent.target, value, "0x", approvalWait);
+      await hub.requestApproval(o.mandateId, intent.target, value, dataOf(intent), approvalWait);
       req = await hub.approvalRequestOf(o.mandateId);
+      // The chain keeps only the call data's hash; keep the terms themselves so a
+      // restarted agent can still pay what the owner approves.
+      writeFileSync(join(o.walDir, "open-request.json"), JSON.stringify({ number: String(req.number), intent }));
       const asked = await emit(noteReceipt(`approval request ${nº(req.number)}: pay ${pas(value)} to ${intent.target}, waiting for the owner until ${utc(req.deadline)}`));
       say(`asked the owner to approve ${pas(value)} to ${intent.target} (request ${nº(req.number)}, open until ${utc(req.deadline)}). Answer from your phone or with \`mandated approve --mandate ${o.mandateId}\``);
       event("approval_requested", { seq: asked.seq, number: req.number, target: intent.target, valuePlanck: intent.value, deadline: req.deadline, requestHash: req.hash });
@@ -287,8 +315,9 @@ export async function openAgent(o: AgentOptions): Promise<Agent> {
   /** Receipt BEFORE finality, then submit, then confirm. */
   async function execute(intent: Intent, approved: { number: bigint; hash: Hex } | null): Promise<PayOutcome> {
     const value = BigInt(intent.value);
+    const data = dataOf(intent);
     const receipt = await emit({
-      action: { kind: "transfer", chain: "paseo-asset-hub", target: intent.target, valuePlanck: intent.value, callHash: null, txHash: null },
+      action: actionOf(intent),
       approval: approved
         ? { band: "approved", intentHash: approved.hash.toLowerCase() as Hex32, ownerSig: null, nonce: String(approved.number), approvedAt: String(Date.now()) }
         : { band: "auto", intentHash: null, ownerSig: null, nonce: null, approvedAt: null },
@@ -297,7 +326,7 @@ export async function openAgent(o: AgentOptions): Promise<Agent> {
       outputPublic: null,
     });
     try {
-      const { txHash } = approved ? await hub.executeApproved(o.mandateId, "0x") : await hub.execute(o.mandateId, intent.target, value);
+      const { txHash } = approved ? await hub.executeApproved(o.mandateId, data) : await hub.execute(o.mandateId, intent.target, value, data);
       say(`sent ${pas(value)} to ${intent.target} (receipt #${receipt.seq}, tx ${txHash.slice(0, 14)}…)`);
       event("payment", { seq: receipt.seq, target: intent.target, valuePlanck: intent.value, txHash });
       await emit(await confirmInput(receipt.seq, txHash as Hex32));
@@ -411,6 +440,15 @@ export async function openAgent(o: AgentOptions): Promise<Agent> {
     pair,
     hub,
     manifest,
+    openIntent() {
+      const p = join(o.walDir, "open-request.json");
+      if (!existsSync(p)) return null;
+      try {
+        return JSON.parse(readFileSync(p, "utf8"));
+      } catch {
+        return null;
+      }
+    },
     receipts,
     pay,
     settle,
@@ -421,9 +459,22 @@ export async function openAgent(o: AgentOptions): Promise<Agent> {
   };
 }
 
-export function refusalReceipt(intent: { target: Hex; value: string }, memo: string): Parameters<Attestor["emit"]>[0] {
+/** A plain payment is a transfer; a payment with call data (a shop order) is a contract call. */
+export function actionOf(intent: { target: Hex; value: string; data?: Hex }): Parameters<Attestor["emit"]>[0]["action"] {
+  const call = intent.data && intent.data !== "0x";
   return {
-    action: { kind: "transfer", chain: "paseo-asset-hub", target: intent.target, valuePlanck: intent.value, callHash: null, txHash: null },
+    kind: call ? "contract-call" : "transfer",
+    chain: "paseo-asset-hub",
+    target: intent.target,
+    valuePlanck: intent.value,
+    callHash: call ? (keccak256(intent.data!) as Hex32) : null,
+    txHash: null,
+  };
+}
+
+export function refusalReceipt(intent: { target: Hex; value: string; data?: Hex }, memo: string): Parameters<Attestor["emit"]>[0] {
+  return {
+    action: actionOf(intent),
     approval: { band: "n/a", intentHash: null, ownerSig: null, nonce: null, approvedAt: null },
     input: intent,
     output: { refused: memo },

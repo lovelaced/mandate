@@ -16,6 +16,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { up } from "./up.js";
 import { chat, terminalTransport } from "./chat.js";
+import { contactTransport } from "./transports/contact.js";
 import { createHubClient } from "./executor/hub.js";
 import { PRESETS, sentence, fmt } from "./cli/presets.js";
 import { parseAmount, formatAmount, toDecimal, parseDuration, formatDuration, AmountError } from "./cli/amount.js";
@@ -37,6 +38,7 @@ COMMANDS
               mandated chat --mandate 1 --manifest record/manifest.json
                 [--brain api|claude-code] [--contacts contacts.json]
                 [--guardian-suri <key>]   (lets "stop" pause the mandate)
+                [--via contact --bot <pca bot> [--pca <checkout>]]  (talk from the Polkadot app)
   rules     Set the leash. One word for the common cases:
               mandated rules preset dca --mandate 1 [--allow <addr>]...
               mandated rules set --mandate 1 --auto 0.5 --ask-under 20 --daily 25
@@ -231,6 +233,8 @@ if (cmd === "create") {
   const max = Number(flag("max-payments-per-message", "3"));
   if (!Number.isInteger(max) || max < 0) usage(`--max-payments-per-message must be a whole number`);
   const home = process.env.HOME ?? ".";
+  const via = flag("via", "terminal");
+  if (via !== "terminal" && via !== "contact") usage("--via must be terminal or contact");
   try {
     await chat(
       {
@@ -251,7 +255,17 @@ if (cmd === "create") {
         approvalWaitSecs: Math.round(durationFlag("approval-wait", "10m", "s") / 1000),
         verbose: !args.includes("--quiet"),
       },
-      terminalTransport(),
+      via === "contact"
+        ? contactTransport({
+            bot: flag("bot"),
+            pcaDir: args.includes("--pca") ? flag("pca") : null,
+            startBot: !args.includes("--bot-running"),
+            botLogPath: flag("bot-log", join(home, ".pca", "bots", flag("bot"), "mandate-run.log")),
+            log: (line) => {
+              if (!args.includes("--quiet")) console.error(`mandated: ${line}`);
+            },
+          })
+        : terminalTransport(),
     );
   } catch (e) {
     usage(String((e as Error).message ?? e));

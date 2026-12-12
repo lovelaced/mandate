@@ -94,6 +94,7 @@ function MandateCard({ session, m, onForget }: { session: OwnerSession; m: Linke
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const [payee, setPayee] = useState<string | null>(null);
   const alive = useRef(true);
   const id = BigInt(m.id);
 
@@ -140,6 +141,16 @@ function MandateCard({ session, m, onForget }: { session: OwnerSession; m: Linke
     }
   }
 
+  const target = view?.request.target;
+  useEffect(() => {
+    if (!target || /^0x0+$/.test(target)) return;
+    let live = true;
+    session.nameOf(target).then((n) => live && setPayee(n)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [session, target]);
+
   if (!view) return <section className="ucard owner-card"><h2>Mandate #{m.id}</h2><p className="owner-quiet">Reading…</p></section>;
 
   const r = view.request;
@@ -164,7 +175,7 @@ function MandateCard({ session, m, onForget }: { session: OwnerSession; m: Linke
       {r.state === "open" && view.live && (
         <div className="owner-request">
           <p className="owner-ask">
-            Your agent wants to pay <b>{pas(r.value)}</b> to <code>{short(r.target)}</code>
+            Your agent wants to pay <b>{pas(r.value)}</b> to {payee ? <b>{payee}</b> : <code>{short(r.target)}</code>}
             {r.plainPayment ? "." : ", with a contract call."}
           </p>
           <p className="owner-meta">Request Nº {String(r.number)} · answer by {clock(r.deadline)}</p>
@@ -179,7 +190,7 @@ function MandateCard({ session, m, onForget }: { session: OwnerSession; m: Linke
         </div>
       )}
       {r.state === "approved" && view.live && (
-        <p className="owner-meta">You approved request Nº {String(r.number)}: {pas(r.value)} to <code>{short(r.target)}</code>. Your agent pays it by {clock(r.payBy)}.</p>
+        <p className="owner-meta">You approved request Nº {String(r.number)}: {pas(r.value)} to {payee ? payee : <code>{short(r.target)}</code>}. Your agent pays it by {clock(r.payBy)}.</p>
       )}
       {r.state !== "open" && r.state !== "approved" && view.live && (
         <p className="owner-quiet">

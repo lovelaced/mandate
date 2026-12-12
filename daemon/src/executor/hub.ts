@@ -229,6 +229,12 @@ export interface HubClient {
   phoneCount(id: bigint): Promise<number>;
   /** where a mandate stands: its money and limits in planck, times in unix seconds */
   standing(id: bigint): Promise<Standing>;
+  /** contract units (what a contract sees as msg.value) to planck */
+  toPlanck(units: bigint): Promise<bigint>;
+  /** the newest checkpoint anchored for a mandate, or null before the first */
+  lastCheckpoint(id: bigint): Promise<{ root: Hex; fromSeq: bigint; toSeq: bigint } | null>;
+  /** a read-only call to any contract (a shop's catalog, its name) */
+  readContract<T = unknown>(address: Hex, abi: readonly unknown[], fn: string, args?: unknown[]): Promise<T>;
   /** the contract address (H160) of this client's signer */
   myAddress(): Promise<Hex>;
   destroy(): void;
@@ -399,6 +405,36 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
     phoneInviteDigest: async (id, phone) => (await dryRun("phoneInviteDigest", [id, phone])) as Hex,
     isPhone: async (id, phone) => (await dryRun("isPhone", [id, phone])) as boolean,
     phoneCount: async (id) => Number(await dryRun("phoneCount", [id])),
+    toPlanck: (units) => fromContract(units),
+    async lastCheckpoint(id) {
+      const CP_ABI = [
+        { type: "function", name: "checkpointCount", inputs: [{ type: "uint64" }], outputs: [{ type: "uint256" }], stateMutability: "view" },
+        {
+          type: "function",
+          name: "checkpointAt",
+          inputs: [{ type: "uint64" }, { type: "uint256" }],
+          outputs: [{ type: "tuple", components: [{ name: "root", type: "bytes32" }, { name: "fromSeq", type: "uint64" }, { name: "toSeq", type: "uint64" }, { name: "blockNumber", type: "uint64" }] }],
+          stateMutability: "view",
+        },
+      ] as const;
+      const n = await this.readContract<bigint>(dest as Hex, CP_ABI, "checkpointCount", [id]);
+      if (n === 0n) return null;
+      const cp = await this.readContract<{ root: Hex; fromSeq: bigint; toSeq: bigint }>(dest as Hex, CP_ABI, "checkpointAt", [id, n - 1n]);
+      return { root: cp.root, fromSeq: cp.fromSeq, toSeq: cp.toSeq };
+    },
+    async readContract(address, abi, fn, args = []) {
+      const data = (encodeFunctionData as (p: unknown) => Hex)({ abi, functionName: fn, args });
+      let dry: any;
+      try {
+        dry = await api.apis.ReviveApi.call(origin, address.toLowerCase(), 0n, undefined, undefined, Binary.fromHex(data));
+      } catch (e) {
+        throw new TransportError(`${fn}: chain unreachable — ${String(e).slice(0, 120)}`);
+      }
+      if (!dry.result.success) throw new Error(`${fn}: dispatch failure ${JSON.stringify(dry.result.value)}`);
+      if (dry.result.value.flags & 1) throw new Error(`REVERTED:${fn}`);
+      const out = typeof dry.result.value.data === "string" ? dry.result.value.data : "0x" + Buffer.from(dry.result.value.data).toString("hex");
+      return (decodeFunctionResult as (p: unknown) => never)({ abi, functionName: fn, data: out as Hex });
+    },
     async standing(id) {
       const m = (await dryRun("mandates", [id])) as readonly unknown[];
       const balance = (await dryRun("balanceOf", [id])) as bigint;

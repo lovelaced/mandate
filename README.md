@@ -102,6 +102,16 @@ When you approve on your phone, the agent pays and tells you. It has tools to ch
 
 Two ways to run the model. `--brain claude-code` uses the `claude` command under your own Claude Code login, with its built-in tools off and none of your settings or CLAUDE.md files loaded. `--brain api` uses the Anthropic API with a key in `MANDATE_ANTHROPIC_KEY` or `ANTHROPIC_API_KEY`, and chat picks it when one is set. Either way the model is `claude-opus-5-5` unless you pass `--model`, and chat refuses to start if the rulebook names a different one, so the receipts never claim the wrong model. Give it `--guardian-suri` with a pause-only key (set with `create --guardian`) and "stop" pauses the mandate on-chain.
 
+To chat from your phone instead of a terminal, put the agent behind a [polkadot-chat-agents](https://github.com/shawntabrizi/polkadot-chat-agents) bot. It shows up as a contact in the Polkadot app's Chats, and only accounts on its allowlist reach the agent:
+
+```bash
+pca create mandatebot --network paseo --brain bridge --owner <your app username or address>
+mandated chat --mandate 2 --manifest /tmp/ai-record/manifest.json \
+  --record /tmp/ai-record --wal /tmp/ai-private --via contact --bot mandatebot --pca <your pca checkout>
+```
+
+Registering a bot on the Paseo test network needs fixes that are still in review ([polkadot-chat-agents#21](https://github.com/shawntabrizi/polkadot-chat-agents/pull/21)), so use that branch until they're merged.
+
 ## Approve from your phone
 
 Payments between the automatic cap and the approval cap wait for you. The agent asks, the contract numbers the request, and nothing moves until you or your phone answers. A request stays open for 10 minutes (`--approval-wait` changes that, up to an hour); if nobody answers, or you decline, the agent records a refusal and moves on. Once you approve, the agent has 10 minutes to pay. Only one request is open at a time.
@@ -189,12 +199,12 @@ A hosted copy is at [jet.tf/mandate](https://jet.tf/mandate/). Its Registry page
 
 ## What works and what doesn't yet
 
-Working today on the local copy of the network and the test network: creating and funding a mandate, both caps, the allowed list, pause and revoke, an AI agent you talk to that pays within the limits, asking for approval and answering from a linked phone (in Mandate or the Mandate room) or the owner key, receipts with their fingerprints in the contract, and offline checking of a record. The contract tests also cover expiry, the check-in timer, owner-signed payments, and an escrow contract for paid tasks.
+Working today on the local copy of the network and the test network: creating and funding a mandate, both caps, the allowed list, pause and revoke, an AI agent you talk to, in a terminal or the Polkadot app's Chats, that pays within the limits, asking for approval and answering from a linked phone (in Mandate or the Mandate room) or the owner key, receipts with their fingerprints in the contract, and offline checking of a record. The contract tests also cover expiry, the check-in timer, owner-signed payments, and an escrow contract for paid tasks.
 
 Not there yet:
 
 - The contracts run on the Paseo test network only, at the address above, and nothing has been deployed where money is real.
-- You talk to the agent in a terminal on the computer it runs on. Chatting from your phone through a [polkadot-chat-agents](https://github.com/shawntabrizi/polkadot-chat-agents) contact is the next step, but its bot couldn't register on the test network: the registration never confirmed.
+- The agent runs on your own computer, with your own Claude login or API key. Chatting from the Polkadot app goes through a polkadot-chat-agents bot, which needs the fixes in [#21](https://github.com/shawntabrizi/polkadot-chat-agents/pull/21) to register on the test network.
 - Only Claude runs. With `--brain openai` or `local`, `create` still writes a rulebook, but nothing runs that model.
 - Approving from your phone needs a nightly build of the Polkadot app for Android. The store app can't open Mandate or pair with a computer yet, and the iPhone app hasn't been tried.
 - The Mandate room notices a request only while the Polkadot app is running, and only nightly builds can add it, through the debug menu. Otherwise you see a request when Mandate is open, or with `mandated requests`.
