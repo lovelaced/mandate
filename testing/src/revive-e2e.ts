@@ -250,7 +250,7 @@ check("a copied invite signature does nothing for another account", await revert
 await write(charlie, "acceptPhone", [phoneId, inviteSig]);
 check("the phone links by invite", (await read("isPhone", [phoneId, charlieH160])) === true);
 
-type Req = [bigint, Hex, bigint, Hex, bigint, number, Hex];
+type Req = [bigint, Hex, bigint, Hex, bigint, number, Hex, bigint];
 const req = async () => (await read("approvalRequestOf", [phoneId])) as Req;
 await write(bob, "requestApproval", [phoneId, sink, c(5n * U), "0x", 600n]);
 check("the agent opens request 1", (await req())[0] === 1n && (await req())[5] === 1);

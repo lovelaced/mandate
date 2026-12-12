@@ -98,11 +98,13 @@ export const HUB_ABI = [
     outputs: [
       { name: "number", type: "uint64" }, { name: "target", type: "address" }, { name: "value", type: "uint128" },
       { name: "dataHash", type: "bytes32" }, { name: "deadline", type: "uint64" }, { name: "state", type: "uint8" }, { name: "hash", type: "bytes32" },
+      { name: "payBy", type: "uint64" },
     ],
     stateMutability: "view",
   },
   { type: "function", name: "approveRequest", inputs: [{ name: "id", type: "uint64" }, { name: "number", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
   { type: "function", name: "declineRequest", inputs: [{ name: "id", type: "uint64" }, { name: "number", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
+  { type: "function", name: "withdrawRequest", inputs: [{ name: "id", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
   { type: "function", name: "executeApproved", inputs: [{ name: "id", type: "uint64" }, { name: "data", type: "bytes" }], outputs: [{ type: "bytes" }], stateMutability: "nonpayable" },
   // ---- linked phones
   { type: "function", name: "invitePhone", inputs: [{ name: "id", type: "uint64" }, { name: "inviteKey", type: "address" }, { name: "deadline", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
@@ -138,6 +140,8 @@ export interface ApprovalRequest {
   state: RequestState;
   /** binds hub, chain, mandate and the exact terms; what a receipt records as intentHash */
   hash: Hex;
+  /** unix seconds; set on approval, the agent must pay before it (0 until approved) */
+  payBy: bigint;
 }
 
 export interface CreateMandateArgs {
@@ -178,6 +182,8 @@ export interface HubClient {
   /** phone or owner */
   approveRequest(id: bigint, number: bigint): Promise<{ txHash: Hex }>;
   declineRequest(id: bigint, number: bigint): Promise<{ txHash: Hex }>;
+  /** session key: withdraw its own open or approved request */
+  withdrawRequest(id: bigint): Promise<{ txHash: Hex }>;
   /** session key: pay the approved request */
   executeApproved(id: bigint, data?: Hex): Promise<{ txHash: Hex }>;
   /** owner */
@@ -334,8 +340,8 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
       return { number, txHash };
     },
     async approvalRequestOf(id) {
-      const [number, target, value, dataHash, deadline, state, hash] = (await dryRun("approvalRequestOf", [id])) as [
-        bigint, Hex, bigint, Hex, bigint, number, Hex,
+      const [number, target, value, dataHash, deadline, state, hash, payBy] = (await dryRun("approvalRequestOf", [id])) as [
+        bigint, Hex, bigint, Hex, bigint, number, Hex, bigint,
       ];
       return {
         number,
@@ -345,10 +351,12 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
         deadline,
         state: REQUEST_STATE[state] ?? "none",
         hash,
+        payBy,
       };
     },
     approveRequest: (id, number) => submit("approveRequest", [id, number]),
     declineRequest: (id, number) => submit("declineRequest", [id, number]),
+    withdrawRequest: (id) => submit("withdrawRequest", [id]),
     executeApproved: (id, data = "0x") => submit("executeApproved", [id, data]),
     invitePhone: (id, inviteKey, deadline) => submit("invitePhone", [id, inviteKey, deadline]),
     linkPhone: (id, phone) => submit("linkPhone", [id, phone]),

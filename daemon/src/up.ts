@@ -4,6 +4,9 @@
  * Every tick: watchdog (is the mandate alive?) → plan (scripted DCA planner
  * until the LLM adapters land) → policy gate (canExecute dry-run:
  * forbidden/approval/auto) → execute on-chain → receipt (WAL first) → confirm.
+ * A payment in the approval band opens a request on the contract and waits
+ * for the owner's answer (from a linked phone or the owner key): approved, it
+ * pays; declined or unanswered within the window, it records a refusal.
  * Refusals produce receipts too. Periodic checkpoints anchor the stream; a
  * clean shutdown (any exit path, Ctrl-C and SIGTERM included) writes a closing
  * receipt and forces a final checkpoint.
@@ -50,7 +53,12 @@ export interface UpOptions {
   devSeal: boolean;
   /** one JSON object per line on stdout instead of sentences */
   json?: boolean;
+  /** how long a request for approval stays open, in seconds (contract maximum 3600) */
+  approvalWaitSecs?: number;
 }
+
+/** keccak256 of empty call data: a plain payment */
+const EMPTY_DATA_HASH = "0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470";
 
 const isTransient = (e: unknown) => e instanceof TransportError || (e as { transient?: boolean })?.transient === true;
 
@@ -173,6 +181,57 @@ export async function up(o: UpOptions): Promise<void> {
     writeFileSync(join(o.recordDir, "checkpoint.json"), JSON.stringify(cp));
   }
 
+  /** The approval band: open a request (or pick up one a previous run left
+   *  open), wait for the answer, and say what happened. Never pays here. */
+  const APPROVAL_POLL_MS = 3_000;
+  const approvalWait = BigInt(Math.min(Math.max(o.approvalWaitSecs ?? 600, 1), 3600));
+  const nº = (n: bigint | string) => `Nº ${String(n).padStart(4, "0")}`;
+  const utc = (unixSec: bigint) => new Date(Number(unixSec) * 1000).toISOString().slice(11, 16) + " UTC";
+  async function askOwner(intent: { target: Hex; value: string }): Promise<
+    | { outcome: "approved"; number: bigint; hash: Hex }
+    | { outcome: "declined" | "expired" | "cancelled" | "stopped"; number: bigint; wasApproved?: boolean }
+  > {
+    const value = BigInt(intent.value);
+    let req = await hub.approvalRequestOf(o.mandateId);
+    const same = req.target === intent.target.toLowerCase() && req.value === value && req.dataHash === EMPTY_DATA_HASH;
+    if ((req.state === "open" || req.state === "approved") && !same) {
+      // left by an earlier run for other terms; it is ours to withdraw
+      await hub.withdrawRequest(o.mandateId);
+      req = await hub.approvalRequestOf(o.mandateId);
+    }
+    if (!((req.state === "open" || req.state === "approved") && same)) {
+      await hub.requestApproval(o.mandateId, intent.target, value, "0x", approvalWait);
+      req = await hub.approvalRequestOf(o.mandateId);
+      const asked = await emit(noteReceipt(`approval request ${nº(req.number)}: pay ${pas(value)} to ${intent.target}, waiting for the owner until ${utc(req.deadline)}`));
+      say(`asked the owner to approve ${pas(value)} to ${intent.target} (request ${nº(req.number)}, open until ${utc(req.deadline)}) — answer from the phone, or \`mandated approve --mandate ${o.mandateId}\``);
+      event("approval_requested", { seq: asked.seq, number: req.number, target: intent.target, valuePlanck: intent.value, deadline: req.deadline, requestHash: req.hash });
+    } else {
+      say(`picking up request ${nº(req.number)}, still ${req.state}`);
+    }
+    // The chain's clock only moves with blocks (and on a local fork, only with
+    // transactions), so the wait is also measured on this machine's clock.
+    const giveUpAt = Date.now() + Number(approvalWait) * 1000 + 2 * APPROVAL_POLL_MS;
+    while (true) {
+      if (req.state === "approved") return { outcome: "approved", number: req.number, hash: req.hash };
+      if (req.state === "declined") return { outcome: "declined", number: req.number };
+      if (req.state === "expired") return { outcome: "expired", number: req.number, wasApproved: req.payBy > 0n };
+      if (req.state === "cancelled" || req.state === "paid" || req.state === "none") return { outcome: "cancelled", number: req.number };
+      if (stopSignal) return { outcome: "stopped", number: req.number }; // left open; it expires by itself
+      if (Date.now() > giveUpAt) {
+        await hub.withdrawRequest(o.mandateId).catch(() => undefined);
+        const last = await hub.approvalRequestOf(o.mandateId);
+        if (last.state === "approved") return { outcome: "approved", number: last.number, hash: last.hash };
+        return { outcome: "expired", number: req.number };
+      }
+      await sleep(APPROVAL_POLL_MS);
+      try {
+        req = await hub.approvalRequestOf(o.mandateId);
+      } catch (e) {
+        if (!isTransient(e)) throw e; // unreachable chain: keep waiting
+      }
+    }
+  }
+
   let acted = 0;
   let halted: string | null = null;
   let backoffMs = o.intervalMs;
@@ -222,25 +281,56 @@ export async function up(o: UpOptions): Promise<void> {
         await sleep(o.intervalMs);
         continue;
       }
+      let approved: { number: bigint; hash: Hex } | null = null;
       if (band === 1) {
-        say(`needs owner approval (${reason}) — approvals flow lands with M3, skipping`);
-        const refusal = await emit(refusalReceipt(intent, "refused: needs your approval — approval flow not wired yet"));
-        event("refused", { seq: refusal.seq, band: "approval", reason, target: intent.target, valuePlanck: intent.value });
-        acted++;
-        await sleep(o.intervalMs);
-        continue;
+        let answer: Awaited<ReturnType<typeof askOwner>>;
+        try {
+          answer = await askOwner(intent);
+        } catch (e) {
+          if (isTransient(e)) {
+            await sleep(backoffMs);
+            continue;
+          }
+          say(`could not ask for approval: ${String(e).slice(0, 100)}`);
+          const refusal = await emit(refusalReceipt(intent, `refused: could not ask the owner (${String(e).slice(0, 80)})`));
+          event("refused", { seq: refusal.seq, band: "approval", reason: String(e).slice(0, 200), target: intent.target, valuePlanck: intent.value });
+          acted++;
+          await sleep(o.intervalMs);
+          continue;
+        }
+        if (answer.outcome === "stopped") continue; // the loop ends; the request expires by itself
+        if (answer.outcome !== "approved") {
+          const why = {
+            declined: `the owner declined request ${nº(answer.number)}`,
+            expired: answer.wasApproved
+              ? `request ${nº(answer.number)} was approved but its time to pay ran out`
+              : `no answer to request ${nº(answer.number)} in time`,
+            cancelled: `request ${nº(answer.number)} was cancelled`,
+          }[answer.outcome];
+          say(`REFUSED (approval): ${why}`);
+          const refusal = await emit(refusalReceipt(intent, `refused: ${why}`));
+          event(`approval_${answer.outcome}`, { seq: refusal.seq, number: answer.number, target: intent.target, valuePlanck: intent.value });
+          acted++;
+          await sleep(o.intervalMs);
+          continue;
+        }
+        approved = { number: answer.number, hash: answer.hash };
+        event("approval_approved", { number: answer.number, requestHash: answer.hash });
+        say(`request ${nº(answer.number)} approved`);
       }
 
       // ---- execute: receipt BEFORE finality, then confirm
       const receipt = await emit({
         action: { kind: "transfer", chain: "paseo-asset-hub", target: intent.target, valuePlanck: intent.value, callHash: null, txHash: null },
-        approval: { band: "auto", intentHash: null, ownerSig: null, nonce: null, approvedAt: null },
+        approval: approved
+          ? { band: "approved", intentHash: approved.hash.toLowerCase() as Hex32, ownerSig: null, nonce: String(approved.number), approvedAt: String(Date.now()) }
+          : { band: "auto", intentHash: null, ownerSig: null, nonce: null, approvedAt: null },
         input: intent,
         output: { submitting: true }, // intent, not outcome (audit D10)
         outputPublic: null,
       });
       try {
-        const { txHash } = await hub.execute(o.mandateId, o.target, o.valuePlanck);
+        const { txHash } = approved ? await hub.executeApproved(o.mandateId, "0x") : await hub.execute(o.mandateId, o.target, o.valuePlanck);
         say(`sent ${pas(o.valuePlanck)} to ${intent.target} (receipt #${receipt.seq}, tx ${txHash.slice(0, 14)}…)`);
         event("payment", { seq: receipt.seq, target: intent.target, valuePlanck: intent.value, txHash });
         await emit(await confirmInput(receipt.seq, txHash as Hex32));

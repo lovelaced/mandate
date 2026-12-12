@@ -65,7 +65,7 @@ contract MandateHubPhoneTest is Test {
     }
 
     function _state() internal view returns (uint8 state) {
-        (,,,,, state,) = hub.approvalRequestOf(id);
+        (,,,,, state,,) = hub.approvalRequestOf(id);
     }
 
     // -------------------------------------------------------------- linking
@@ -231,12 +231,26 @@ contract MandateHubPhoneTest is Test {
         hub.approveRequest(id, n);
     }
 
-    function test_request_approvalLapsesAtDeadline() public {
+    function test_request_lateApprovalCanStillBePaid() public {
+        _link();
+        uint64 n = _ask(5 ether);
+        vm.warp(block.timestamp + WINDOW - 1); // approved a second before the answer deadline
+        vm.prank(phone);
+        hub.approveRequest(id, n);
+        vm.warp(block.timestamp + 5 minutes); // well past the answer deadline, inside the pay window
+        assertEq(_state(), hub.REQ_APPROVED());
+        vm.prank(sessionKey);
+        hub.executeApproved(id, "");
+        assertEq(address(sink).balance, 5 ether);
+    }
+
+    function test_request_approvalLapsesAfterPayWindow() public {
         _link();
         uint64 n = _ask(5 ether);
         vm.prank(phone);
         hub.approveRequest(id, n);
-        vm.warp(block.timestamp + WINDOW + 1);
+        vm.warp(block.timestamp + 10 minutes + 1);
+        assertEq(_state(), hub.REQ_EXPIRED());
         vm.prank(sessionKey);
         vm.expectRevert(MandateHub.ApprovalExpired.selector);
         hub.executeApproved(id, "");
@@ -330,6 +344,22 @@ contract MandateHubPhoneTest is Test {
         hub.executeApproved(id, "");
     }
 
+    function test_request_agentCanWithdrawItsOwn() public {
+        uint64 n = _ask(5 ether);
+        vm.prank(owner);
+        hub.approveRequest(id, n);
+        vm.prank(stranger);
+        vm.expectRevert(MandateHub.NotSessionKey.selector);
+        hub.withdrawRequest(id);
+        vm.prank(sessionKey);
+        hub.withdrawRequest(id);
+        assertEq(_state(), hub.REQ_CANCELLED());
+        vm.prank(sessionKey);
+        vm.expectRevert(MandateHub.NoSuchRequest.selector);
+        hub.executeApproved(id, "");
+        assertEq(_ask(5 ether), 2, "a new request can be opened right away");
+    }
+
     function test_request_rotationCancels() public {
         uint64 n = _ask(5 ether);
         vm.prank(owner);
@@ -354,7 +384,7 @@ contract MandateHubPhoneTest is Test {
 
     function test_request_hashBindsTheTerms() public {
         _ask(5 ether);
-        (uint64 n, address target, uint128 value, bytes32 dataHash, uint64 deadline,, bytes32 h) = hub.approvalRequestOf(id);
+        (uint64 n, address target, uint128 value, bytes32 dataHash, uint64 deadline,, bytes32 h,) = hub.approvalRequestOf(id);
         assertEq(h, keccak256(abi.encode(address(hub), block.chainid, id, n, target, value, dataHash, deadline)));
         assertEq(dataHash, keccak256(""));
     }

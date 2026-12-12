@@ -35,9 +35,16 @@ COMMANDS
               mandated rules set --mandate 1 --auto 0.5 --ask-under 20 --daily 25
               mandated rules list                 (see all presets, in plain words)
   status    Is the mandate alive, and what may it do right now?
-  pause     Stop the agent, reversibly (owner)
-  unpause   Let a paused agent continue (owner)
-  revoke    Kill the agent permanently; funds sweep home (owner)
+  pause     Stop the agent, reversibly (owner or a linked phone)
+  unpause   Let a paused agent continue (owner only)
+  revoke    Kill the agent permanently; funds sweep home (owner or a linked phone)
+  requests  The agent's open request for approval, in plain words
+  approve   Approve the open request (owner or a linked phone)
+  decline   Decline the open request (owner or a linked phone)
+  phone     Link the Mandate app on your phone:
+              mandated phone invite --mandate 1     (owner; prints a QR to scan)
+              mandated phone accept --invite <code> (a test key stands in for the phone)
+              mandated phone unlink --mandate 1 --phone <H160>
   heartbeat Prove you're alive (feeds the dead-man's switch) (owner)
   playbook  Recipes: common things people run agents for, with commands
   help      This text
@@ -177,6 +184,7 @@ if (cmd === "create") {
     maxActions: Number(flag("max-actions", "0")),
     devSeal: args.includes("--dev-seal"),
     json,
+    approvalWaitSecs: Number(flag("approval-wait", "600")),
   });
   process.exit(0);
 } else if (cmd === "rules") {
@@ -266,6 +274,86 @@ if (cmd === "create") {
   };
   say(`mandate #${id}: ${words[cmd]}`);
   process.exit(0);
+} else if (cmd === "requests" || cmd === "approve" || cmd === "decline") {
+  const id = BigInt(flag("mandate"));
+  const hub = await ownerHub();
+  const req = await hub.approvalRequestOf(id);
+  const utc = (sec: bigint) => new Date(Number(sec) * 1000).toISOString().slice(11, 16) + " UTC";
+  const plain = `pay ${fmt(req.value)} PAS to ${req.target}${req.dataHash === "0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470" ? "" : " with a contract call"}`;
+  if (cmd === "requests") {
+    hub.destroy();
+    emit({ ok: true, command: "requests", mandate: String(id), number: String(req.number), state: req.state, target: req.target, valuePlanck: String(req.value), deadline: String(req.deadline), requestHash: req.hash });
+    if (req.number === 0n) say(`mandate #${id}: the agent has not asked for anything yet`);
+    else if (req.state === "open") say(`mandate #${id}, request Nº ${req.number}: ${plain}. Waiting for an answer until ${utc(req.deadline)}.\n  mandated approve --mandate ${id}    or    mandated decline --mandate ${id}`);
+    else say(`mandate #${id}, request Nº ${req.number} (${plain}): ${req.state}`);
+    process.exit(0);
+  }
+  const number = BigInt(flag("request", String(req.number)));
+  if (req.state !== "open" && !(cmd === "decline" && req.state === "approved")) {
+    hub.destroy();
+    usage(`request Nº ${req.number} is ${req.state}; there is nothing to ${cmd}`);
+  }
+  const { txHash } = cmd === "approve" ? await hub.approveRequest(id, number) : await hub.declineRequest(id, number);
+  hub.destroy();
+  emit({ ok: true, command: cmd, mandate: String(id), number: String(number), txHash });
+  say(cmd === "approve" ? `approved request Nº ${number}: ${plain}. The agent pays it on its next check.` : `declined request Nº ${number}. Nothing is paid.`);
+  process.exit(0);
+} else if (cmd === "phone") {
+  const sub = args[1];
+  const { generatePrivateKey, privateKeyToAccount } = await import("viem/accounts");
+  if (sub === "invite") {
+    const id = BigInt(flag("mandate"));
+    const app = flag("app", "mandate.paseo");
+    const hours = Number(flag("hours", "1"));
+    if (!(hours > 0 && hours <= 24)) usage("--hours must be between 0 and 24");
+    const secret = generatePrivateKey();
+    const inviteKey = privateKeyToAccount(secret).address;
+    const deadline = BigInt(Math.floor(Date.now() / 1000) + Math.round(hours * 3600));
+    const hub = await ownerHub();
+    const { txHash } = await hub.invitePhone(id, inviteKey, deadline);
+    hub.destroy();
+    const code = `${id}.${secret.slice(2)}`;
+    const link = `polkadotapp://${app}/#/link?hub=${flag("hub")}&code=${code}`;
+    emit({ ok: true, command: "phone invite", mandate: String(id), inviteKey, deadline: String(deadline), link, code, txHash });
+    if (!json) {
+      const { renderQrCode } = await import("@parity/product-sdk-terminal");
+      say(`Scan this with your phone's camera to open Mandate in the Polkadot app and link it to mandate #${id}:\n`);
+      say(await renderQrCode(link));
+      say(`Or link a phone paired with this computer:  mandated phone pair --hub ${flag("hub")} --invite ${code}`);
+      say(`The invite works once, until ${new Date(Number(deadline) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC. Anyone who sees the QR can use it before you do, so keep it to yourself.`);
+    }
+    process.exit(0);
+  }
+  if (sub === "accept") {
+    // A local key stands in for the phone (testing and CI). The real phone
+    // accepts in the Mandate app, or through `mandated phone pair`.
+    const [idStr, hexKey] = flag("invite").split(".");
+    if (!idStr || !/^[0-9a-f]{64}$/.test(hexKey ?? "")) usage("--invite must be the code `mandated phone invite` printed");
+    const id = BigInt(idStr);
+    await cryptoWaitReady();
+    const suri = flag("suri", process.env.MANDATE_PHONE_SURI ?? "//Charlie");
+    const phonePair = new Keyring({ type: "sr25519" }).addFromUri(suri);
+    const hub = createHubClient(flag("ws", "wss://paseo-asset-hub-next-rpc.polkadot.io"), flag("hub") as Hex, phonePair, { devSeal: args.includes("--dev-seal") });
+    const phone = await hub.myAddress();
+    const digest = await hub.phoneInviteDigest(id, phone);
+    const sig = await privateKeyToAccount(`0x${hexKey}`).signMessage({ message: { raw: digest } });
+    const { txHash } = await hub.acceptPhone(id, sig);
+    hub.destroy();
+    emit({ ok: true, command: "phone accept", mandate: String(id), phone, txHash });
+    say(`TEST KEY standing in for a phone: ${phone} is now linked to mandate #${id}. It can approve, decline, pause and revoke.`);
+    process.exit(0);
+  }
+  if (sub === "unlink") {
+    const id = BigInt(flag("mandate"));
+    const phone = flag("phone") as Hex;
+    const hub = await ownerHub();
+    const { txHash } = await hub.unlinkPhone(id, phone);
+    hub.destroy();
+    emit({ ok: true, command: "phone unlink", mandate: String(id), phone, txHash });
+    say(`${phone} is no longer linked to mandate #${id}. Any open request was cancelled.`);
+    process.exit(0);
+  }
+  usage(`phone: use "invite", "accept" or "unlink"`);
 } else if (cmd === "playbook") {
   const pick = args[1] && !args[1].startsWith("--") ? RECIPES.filter((r) => r.id === args[1]) : RECIPES;
   if (pick.length === 0) {

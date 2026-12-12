@@ -99,21 +99,25 @@ contract MandateHub {
     // Approval requests: one per mandate at a time, opened by the session key
     // for a payment in the approval band, answered by a phone or the owner.
     uint64 public constant MAX_APPROVAL_WINDOW = 1 hours;
+    /// @notice Once approved, the agent has this long to pay, however close to
+    ///         the answer deadline the approval came.
+    uint64 public constant PAY_WINDOW = 10 minutes;
     uint8 public constant REQ_NONE = 0;      // never asked
     uint8 public constant REQ_OPEN = 1;      // waiting for an answer
     uint8 public constant REQ_APPROVED = 2;  // may be paid until the deadline
     uint8 public constant REQ_DECLINED = 3;
     uint8 public constant REQ_PAID = 4;
     uint8 public constant REQ_CANCELLED = 5; // session key rotated or a phone unlinked
-    uint8 public constant REQ_EXPIRED = 6;   // reported by the view only: open or approved past the deadline
+    uint8 public constant REQ_EXPIRED = 6;   // reported by the view only: unanswered by the deadline, or approved and unpaid by payBy
 
     struct ApprovalRequest {
         uint64  number;      // 1, 2, 3… per mandate
         address target;
         uint128 value;
         bytes32 dataHash;    // keccak256 of the call data; keccak256("") for a plain payment
-        uint64  deadline;    // unix seconds; nothing happens after it
+        uint64  deadline;    // unix seconds; the answer must come before it
         uint8   state;
+        uint64  payBy;       // set on approval: the agent must pay before it
     }
     mapping(uint64 => ApprovalRequest) private _requests;
 
@@ -472,7 +476,7 @@ contract MandateHub {
         if (value > m.approvalCapPerAction) revert ForbiddenBand();
         if (!(allowlist[id][target] || m.approveUnknownTargets)) revert NotAllowlisted();
         ApprovalRequest storage r = _requests[id];
-        if ((r.state == REQ_OPEN || r.state == REQ_APPROVED) && block.timestamp <= r.deadline) revert RequestStillOpen();
+        if (_liveRequest(r)) revert RequestStillOpen();
         number = r.number + 1;
         r.number = number;
         r.target = target;
@@ -480,6 +484,7 @@ contract MandateHub {
         r.dataHash = keccak256(data);
         r.deadline = uint64(block.timestamp) + window;
         r.state = REQ_OPEN;
+        r.payBy = 0;
         emit ApprovalRequested(id, number, target, value, r.dataHash, r.deadline, requestHash(id));
     }
 
@@ -488,6 +493,7 @@ contract MandateHub {
         ApprovalRequest storage r = _answerable(id, number);
         if (r.state != REQ_OPEN) revert NoSuchRequest();
         r.state = REQ_APPROVED;
+        r.payBy = uint64(block.timestamp) + PAY_WINDOW;
         emit RequestApproved(id, number, msg.sender);
     }
 
@@ -496,6 +502,12 @@ contract MandateHub {
         ApprovalRequest storage r = _answerable(id, number);
         r.state = REQ_DECLINED;
         emit RequestDeclined(id, number, msg.sender);
+    }
+
+    /// @notice The agent withdraws its own open or approved request, for example
+    ///         when it stops waiting for an answer. Nothing can be paid from it after.
+    function withdrawRequest(uint64 id) external onlySessionKey(id) {
+        _cancelRequest(id);
     }
 
     /// @notice The agent pays an approved request. Same checks as the approval
@@ -509,7 +521,7 @@ contract MandateHub {
         Mandate storage m = mandates[id];
         ApprovalRequest storage r = _requests[id];
         if (r.state != REQ_APPROVED) revert NoSuchRequest();
-        if (block.timestamp > r.deadline) revert ApprovalExpired();
+        if (block.timestamp > r.payBy) revert ApprovalExpired();
         if (keccak256(data) != r.dataHash) revert DataMismatch();
         _requireLive(m);
         _rollEpoch(m);
@@ -521,17 +533,24 @@ contract MandateHub {
         return _spend(id, m, r.target, r.value, data);
     }
 
-    /// @notice The current (or last) request, with an effective state: open or
-    ///         approved requests past their deadline read as REQ_EXPIRED.
+    /// @notice The current (or last) request, with an effective state: an open
+    ///         request past its deadline, or an approved one past payBy, reads
+    ///         as REQ_EXPIRED.
     function approvalRequestOf(uint64 id)
         external
         view
-        returns (uint64 number, address target, uint128 value, bytes32 dataHash, uint64 deadline, uint8 state, bytes32 hash)
+        returns (uint64 number, address target, uint128 value, bytes32 dataHash, uint64 deadline, uint8 state, bytes32 hash, uint64 payBy)
     {
         ApprovalRequest storage r = _requests[id];
         state = r.state;
-        if ((state == REQ_OPEN || state == REQ_APPROVED) && block.timestamp > r.deadline) state = REQ_EXPIRED;
-        return (r.number, r.target, r.value, r.dataHash, r.deadline, state, requestHash(id));
+        if ((state == REQ_OPEN || state == REQ_APPROVED) && !_liveRequest(r)) state = REQ_EXPIRED;
+        return (r.number, r.target, r.value, r.dataHash, r.deadline, state, requestHash(id), r.payBy);
+    }
+
+    function _liveRequest(ApprovalRequest storage r) internal view returns (bool) {
+        if (r.state == REQ_OPEN) return block.timestamp <= r.deadline;
+        if (r.state == REQ_APPROVED) return block.timestamp <= r.payBy;
+        return false;
     }
 
     /// @notice Binds a request to this hub, chain, mandate and its exact terms.
@@ -546,7 +565,7 @@ contract MandateHub {
         r = _requests[id];
         if (r.number == 0 || r.number != number) revert NoSuchRequest();
         if (r.state != REQ_OPEN && r.state != REQ_APPROVED) revert NoSuchRequest();
-        if (block.timestamp > r.deadline) revert ApprovalExpired();
+        if (!_liveRequest(r)) revert ApprovalExpired();
     }
 
     function _cancelRequest(uint64 id) internal {
