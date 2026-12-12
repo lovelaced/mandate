@@ -42,6 +42,7 @@ await cryptoWaitReady();
 const keyring = new Keyring({ type: "sr25519" });
 const alice = keyring.addFromUri("//Alice"); // owner
 const bob = keyring.addFromUri("//Bob"); // session key
+const charlie = keyring.addFromUri("//Charlie"); // stands in for the owner's phone
 const signerOf = (pair: typeof alice) => getPolkadotSigner(pair.publicKey, "Sr25519", (m) => pair.sign(m));
 
 const client = createClient(getWsProvider(WS));
@@ -70,7 +71,7 @@ async function tx(pair: typeof alice, call: any) {
 
 // ------------------------------------------------------------- map accounts
 console.log(`connecting ${WS} …`);
-for (const who of [alice, bob]) {
+for (const who of [alice, bob, charlie]) {
   try {
     await tx(who, api.tx.Revive.map_account());
   } catch (e) {
@@ -79,6 +80,7 @@ for (const who of [alice, bob]) {
 }
 const aliceH160 = asHex(await api.apis.ReviveApi.address(alice.address));
 const bobH160 = asHex(await api.apis.ReviveApi.address(bob.address));
+const charlieH160 = asHex(await api.apis.ReviveApi.address(charlie.address));
 check("accounts mapped", /^0x[0-9a-fA-F]{40}$/.test(aliceH160) && /^0x[0-9a-fA-F]{40}$/.test(bobH160));
 
 // ----------------------------------------------------------------- deploy
@@ -225,6 +227,58 @@ try {
   replayed = String(e).includes("REVERTED");
 }
 check("approval nonce is single-use (replay rejected)", replayed);
+
+// ------------------------------------------------------- the owner's phone
+// A second mandate, answered from a linked phone (//Charlie stands in for the
+// Polkadot app's Mandate account). The phone links through a one-time invite,
+// approves and declines the agent's requests, pauses and revokes.
+const chainNow = async () => BigInt(await api.query.Timestamp.Now.getValue()) / 1000n;
+const reverts = async (p: Promise<unknown>) => p.then(() => false, (e) => String(e).includes("REVERTED"));
+const freeNative = async (ss58: string) => BigInt((await api.query.System.Account.getValue(ss58))?.data?.free ?? 0n);
+const phoneId = (await read("nextMandateId")) as bigint;
+await write(alice, "createMandate", [
+  "0x0000000000000000000000000000000000000000", bobH160, "0x" + "33".repeat(32), "cid-e2e-phone",
+  now + 30n * DAY, 0n, DAY, c(25n * U), c(U / 2n), c(20n * U), false,
+], 30n * U);
+await write(alice, "setAllowlist", [phoneId, sink, true]);
+
+const invite = privateKeyToAccount(keccak256(("0x" + Buffer.from("mandate e2e invite").toString("hex")) as Hex));
+await write(alice, "invitePhone", [phoneId, invite.address, (await chainNow()) + 3600n]);
+const inviteDigest = (await read("phoneInviteDigest", [phoneId, charlieH160])) as Hex;
+const inviteSig = await invite.signMessage({ message: { raw: inviteDigest } });
+check("a copied invite signature does nothing for another account", await reverts(write(bob, "acceptPhone", [phoneId, inviteSig])));
+await write(charlie, "acceptPhone", [phoneId, inviteSig]);
+check("the phone links by invite", (await read("isPhone", [phoneId, charlieH160])) === true);
+
+type Req = [bigint, Hex, bigint, Hex, bigint, number, Hex];
+const req = async () => (await read("approvalRequestOf", [phoneId])) as Req;
+await write(bob, "requestApproval", [phoneId, sink, c(5n * U), "0x", 600n]);
+check("the agent opens request 1", (await req())[0] === 1n && (await req())[5] === 1);
+check("the agent cannot approve its own request", await reverts(write(bob, "approveRequest", [phoneId, 1n])));
+check("nothing is paid before approval", await reverts(write(bob, "executeApproved", [phoneId, "0x"])));
+await write(charlie, "approveRequest", [phoneId, 1n]);
+const sinkBeforePhone = await freeOf(sink);
+await write(bob, "executeApproved", [phoneId, "0x"]);
+check("a phone-approved payment of 5 moves exactly 5", (await freeOf(sink)) - sinkBeforePhone === 5n * U);
+check("the request reads as paid", (await req())[5] === 4);
+
+await write(bob, "requestApproval", [phoneId, sink, c(3n * U), "0x", 600n]);
+await write(charlie, "declineRequest", [phoneId, 2n]);
+check("a declined request cannot be paid", await reverts(write(bob, "executeApproved", [phoneId, "0x"])));
+
+await write(bob, "requestApproval", [phoneId, sink, c(3n * U), "0x", 1n]); // a one-second window
+await (client as any)._request("dev_newBlock", [{ count: 1 }]); // reads see the head block's clock; move it on
+check("an unanswered request expires", (await req())[5] === 6, `state ${(await req())[5]}`);
+check("an expired request cannot be approved", await reverts(write(charlie, "approveRequest", [phoneId, 3n])));
+
+await write(charlie, "pause", [phoneId]);
+check("the phone can pause", (await read("isLive", [phoneId])) === false);
+check("the phone cannot unpause", await reverts(write(charlie, "unpause", [phoneId])));
+await write(alice, "unpause", [phoneId]);
+const ownerBefore = await freeNative(alice.address);
+await write(charlie, "revoke", [phoneId]);
+const swept = (await freeNative(alice.address)) - ownerBefore;
+check("revoke from the phone sends the remaining 25 to the owner", swept === 25n * U, `owner gained ${swept} planck`);
 
 // ---------------------------------------------------------------- kill path
 await write(alice, "pause", [mandateId]);

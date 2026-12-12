@@ -83,6 +83,35 @@ export const HUB_ABI = [
   { type: "function", name: "unpause", inputs: [{ name: "id", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
   { type: "function", name: "revoke", inputs: [{ name: "id", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
   { type: "function", name: "heartbeat", inputs: [{ name: "id", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
+  // ---- approval requests (answered from the owner's phone or the owner key)
+  {
+    type: "function",
+    name: "requestApproval",
+    inputs: [{ name: "id", type: "uint64" }, { name: "target", type: "address" }, { name: "value", type: "uint128" }, { name: "data", type: "bytes" }, { name: "window", type: "uint64" }],
+    outputs: [{ name: "number", type: "uint64" }],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "approvalRequestOf",
+    inputs: [{ name: "id", type: "uint64" }],
+    outputs: [
+      { name: "number", type: "uint64" }, { name: "target", type: "address" }, { name: "value", type: "uint128" },
+      { name: "dataHash", type: "bytes32" }, { name: "deadline", type: "uint64" }, { name: "state", type: "uint8" }, { name: "hash", type: "bytes32" },
+    ],
+    stateMutability: "view",
+  },
+  { type: "function", name: "approveRequest", inputs: [{ name: "id", type: "uint64" }, { name: "number", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
+  { type: "function", name: "declineRequest", inputs: [{ name: "id", type: "uint64" }, { name: "number", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
+  { type: "function", name: "executeApproved", inputs: [{ name: "id", type: "uint64" }, { name: "data", type: "bytes" }], outputs: [{ type: "bytes" }], stateMutability: "nonpayable" },
+  // ---- linked phones
+  { type: "function", name: "invitePhone", inputs: [{ name: "id", type: "uint64" }, { name: "inviteKey", type: "address" }, { name: "deadline", type: "uint64" }], outputs: [], stateMutability: "nonpayable" },
+  { type: "function", name: "acceptPhone", inputs: [{ name: "id", type: "uint64" }, { name: "sig", type: "bytes" }], outputs: [], stateMutability: "nonpayable" },
+  { type: "function", name: "phoneInviteDigest", inputs: [{ name: "id", type: "uint64" }, { name: "phone", type: "address" }], outputs: [{ type: "bytes32" }], stateMutability: "view" },
+  { type: "function", name: "linkPhone", inputs: [{ name: "id", type: "uint64" }, { name: "phone", type: "address" }], outputs: [], stateMutability: "nonpayable" },
+  { type: "function", name: "unlinkPhone", inputs: [{ name: "id", type: "uint64" }, { name: "phone", type: "address" }], outputs: [], stateMutability: "nonpayable" },
+  { type: "function", name: "isPhone", inputs: [{ name: "id", type: "uint64" }, { name: "phone", type: "address" }], outputs: [{ type: "bool" }], stateMutability: "view" },
+  { type: "function", name: "phoneCount", inputs: [{ name: "id", type: "uint64" }], outputs: [{ type: "uint8" }], stateMutability: "view" },
   {
     type: "function",
     name: "checkpoint",
@@ -93,6 +122,23 @@ export const HUB_ABI = [
 ] as const satisfies Abi;
 
 export type Band = 0 | 1 | 2; // forbidden | approval | autonomous
+
+/** Request states as the contract reports them (REQ_* in MandateHub.sol). */
+export const REQUEST_STATE = ["none", "open", "approved", "declined", "paid", "cancelled", "expired"] as const;
+export type RequestState = (typeof REQUEST_STATE)[number];
+
+export interface ApprovalRequest {
+  number: bigint;
+  target: Hex;
+  /** planck */
+  value: bigint;
+  dataHash: Hex;
+  /** unix seconds */
+  deadline: bigint;
+  state: RequestState;
+  /** binds hub, chain, mandate and the exact terms; what a receipt records as intentHash */
+  hash: Hex;
+}
 
 export interface CreateMandateArgs {
   guardian: Hex;
@@ -126,6 +172,25 @@ export interface HubClient {
   unpause(id: bigint): Promise<{ txHash: Hex }>;
   revoke(id: bigint): Promise<{ txHash: Hex }>;
   heartbeat(id: bigint): Promise<{ txHash: Hex }>;
+  /** session key: open a request for one payment in the approval band; returns its number */
+  requestApproval(id: bigint, target: Hex, value: bigint, data: Hex, windowSecs: bigint): Promise<{ number: bigint; txHash: Hex }>;
+  approvalRequestOf(id: bigint): Promise<ApprovalRequest>;
+  /** phone or owner */
+  approveRequest(id: bigint, number: bigint): Promise<{ txHash: Hex }>;
+  declineRequest(id: bigint, number: bigint): Promise<{ txHash: Hex }>;
+  /** session key: pay the approved request */
+  executeApproved(id: bigint, data?: Hex): Promise<{ txHash: Hex }>;
+  /** owner */
+  invitePhone(id: bigint, inviteKey: Hex, deadline: bigint): Promise<{ txHash: Hex }>;
+  linkPhone(id: bigint, phone: Hex): Promise<{ txHash: Hex }>;
+  unlinkPhone(id: bigint, phone: Hex): Promise<{ txHash: Hex }>;
+  /** phone: accept an invite with the invite key's signature over phoneInviteDigest */
+  acceptPhone(id: bigint, sig: Hex): Promise<{ txHash: Hex }>;
+  phoneInviteDigest(id: bigint, phone: Hex): Promise<Hex>;
+  isPhone(id: bigint, phone: Hex): Promise<boolean>;
+  phoneCount(id: bigint): Promise<number>;
+  /** the contract address (H160) of this client's signer */
+  myAddress(): Promise<Hex>;
   destroy(): void;
 }
 
@@ -159,6 +224,8 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
     })());
   /** planck → the unit MandateHub counts in */
   const toContract = async (planck: bigint): Promise<bigint> => planck * (await nativeToEthRatio());
+  /** the unit MandateHub counts in → planck (exact for anything this client wrote) */
+  const fromContract = async (units: bigint): Promise<bigint> => units / (await nativeToEthRatio());
 
   /** Raw dry-run: separates a TRANSPORT failure (RPC unreachable — the caller
    *  must retry, never treat as a result) from a chain-level outcome. */
@@ -260,6 +327,44 @@ export function createHubClient(ws: string, hub: Hex, sessionPair: KeyringPair, 
     unpause: (id) => submit("unpause", [id]),
     revoke: (id) => submit("revoke", [id]),
     heartbeat: (id) => submit("heartbeat", [id]),
+    async requestApproval(id, target, value, data, windowSecs) {
+      const args = [id, target, await toContract(value), data, windowSecs];
+      const number = (await dryRun("requestApproval", args)) as bigint; // the number this call will take
+      const { txHash } = await submit("requestApproval", args);
+      return { number, txHash };
+    },
+    async approvalRequestOf(id) {
+      const [number, target, value, dataHash, deadline, state, hash] = (await dryRun("approvalRequestOf", [id])) as [
+        bigint, Hex, bigint, Hex, bigint, number, Hex,
+      ];
+      return {
+        number,
+        target: target.toLowerCase() as Hex,
+        value: await fromContract(value),
+        dataHash,
+        deadline,
+        state: REQUEST_STATE[state] ?? "none",
+        hash,
+      };
+    },
+    approveRequest: (id, number) => submit("approveRequest", [id, number]),
+    declineRequest: (id, number) => submit("declineRequest", [id, number]),
+    executeApproved: (id, data = "0x") => submit("executeApproved", [id, data]),
+    invitePhone: (id, inviteKey, deadline) => submit("invitePhone", [id, inviteKey, deadline]),
+    linkPhone: (id, phone) => submit("linkPhone", [id, phone]),
+    unlinkPhone: (id, phone) => submit("unlinkPhone", [id, phone]),
+    acceptPhone: (id, sig) => submit("acceptPhone", [id, sig]),
+    phoneInviteDigest: async (id, phone) => (await dryRun("phoneInviteDigest", [id, phone])) as Hex,
+    isPhone: async (id, phone) => (await dryRun("isPhone", [id, phone])) as boolean,
+    phoneCount: async (id) => Number(await dryRun("phoneCount", [id])),
+    async myAddress() {
+      try {
+        const a = await api.apis.ReviveApi.address(origin);
+        return (typeof a === "string" ? a : (a.asHex?.() ?? Binary.toHex(a))).toLowerCase() as Hex;
+      } catch (e) {
+        throw new TransportError(`address: chain unreachable — ${String(e).slice(0, 120)}`);
+      }
+    },
     destroy: () => client.destroy(),
   };
 }

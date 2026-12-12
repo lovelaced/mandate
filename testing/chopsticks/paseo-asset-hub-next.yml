@@ -38,3 +38,7 @@ import-storage:
         - providers: 1
           data:
             free: "1000000000000000000"
+      - - - 5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y # Charlie (stands in for the owner's phone; on the live network its fees are sponsored)
+        - providers: 1
+          data:
+            free: "10000000000000" # 1,000 PAS
