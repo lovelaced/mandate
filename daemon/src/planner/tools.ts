@@ -22,7 +22,7 @@ export interface MandateTool {
   run(input: Record<string, unknown>): Promise<string>;
 }
 
-/** Names the owner gave to addresses, from a JSON file: { "sam": "0x…" } */
+/** Names the owner gave to addresses, from a JSON file: { "Sam": "0x…" }. Kept as written; matched without case. */
 export type Contacts = Map<string, Hex>;
 
 export function loadContacts(path: string): Contacts {
@@ -30,7 +30,7 @@ export function loadContacts(path: string): Contacts {
   if (!existsSync(path)) return out;
   const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, string>;
   for (const [name, addr] of Object.entries(raw)) {
-    if (/^0x[0-9a-fA-F]{40}$/.test(addr)) out.set(name.trim().toLowerCase(), addr.toLowerCase() as Hex);
+    if (/^0x[0-9a-fA-F]{40}$/.test(addr)) out.set(name.trim(), addr.toLowerCase() as Hex);
   }
   return out;
 }
@@ -101,8 +101,7 @@ function describeOutcome(ctx: ToolContext, intent: Intent, r: PayOutcome): strin
 function resolvePayee(ctx: ToolContext, to: string): Hex | string {
   const t = to.trim();
   if (/^0x[0-9a-fA-F]{40}$/.test(t)) return t.toLowerCase() as Hex;
-  const hit = ctx.contacts.get(t.toLowerCase());
-  if (hit) return hit;
+  for (const [name, addr] of ctx.contacts) if (name.toLowerCase() === t.toLowerCase()) return addr;
   const names = [...ctx.contacts.keys()];
   return names.length
     ? `I don't know who "${t}" is. People this agent knows: ${names.join(", ")}. A full 0x address works too.`
